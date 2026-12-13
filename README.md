@@ -24,8 +24,9 @@ Customers: `http://localhost:3000` · Staff: `http://localhost:3000/staff`
 | Role | Can do |
 | --- | --- |
 | owner | Everything, plus add and remove staff on the **Users** screen |
-| manager | Take payments, edit the menu, see takings |
-| kitchen | Cook, mark ready, switch stock |
+| manager | Menu, stock, opening hours and the sales **Dashboard**; can step in on any order |
+| cashier | Check payment, send the order to the kitchen, mark it collected |
+| kitchen | See what to cook (no prices) and mark it ready |
 
 The owner is created on the server with the command above, and everyone else on the **Users**
 screen. To reset a forgotten owner password, run the same command again. For an extra

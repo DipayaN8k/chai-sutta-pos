@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { audit } from './db.js'
 import { HttpError, fail } from './errors.js'
+import { MANAGERS } from './roles.js'
 import { createHub } from './events.js'
 import { addDish, getMenu, updateDish } from './menu.js'
 import * as orders from './orders.js'
@@ -265,7 +266,7 @@ export function createApp({ db, config, sendPush }) {
 
   api.get('/staff/orders', signedIn(), (req, res) => {
     if (orders.expireStale(db, config)) hub.send('orders', c => !c.staff)
-    res.json(orders.staffOrders(db, config))
+    res.json(orders.staffOrders(db, config, req.staff.role))
   })
 
   api.post('/staff/orders/:id/:action', signedIn(), (req, res) => {
@@ -279,21 +280,21 @@ export function createApp({ db, config, sendPush }) {
     res.status(204).end()
   })
 
-  api.get('/staff/menu', signedIn(), (req, res) => res.json(getMenu(db, { includeRemoved: true })))
+  api.get('/staff/menu', signedIn(...MANAGERS), (req, res) => res.json(getMenu(db, { includeRemoved: true })))
 
-  api.patch('/staff/dishes/:id', signedIn(), (req, res) => {
+  api.patch('/staff/dishes/:id', signedIn(...MANAGERS), (req, res) => {
     updateDish(db, req.staff, Number(req.params.id), req.body)
     tellAllMenu()
     res.status(204).end()
   })
 
-  api.post('/staff/dishes', signedIn('owner', 'manager'), (req, res) => {
+  api.post('/staff/dishes', signedIn(...MANAGERS), (req, res) => {
     const id = addDish(db, req.staff, req.body)
     tellAllMenu()
     res.status(201).json({ id })
   })
 
-  api.get('/staff/report', signedIn('owner', 'manager'), (req, res) => res.json(orders.dayReport(db)))
+  api.get('/staff/report', signedIn(...MANAGERS), (req, res) => res.json(orders.dayReport(db)))
 
   // Staff accounts: owner only.
   api.get('/staff/users', signedIn('owner'), (req, res) => res.json(users.listUsers(db)))
@@ -318,15 +319,15 @@ export function createApp({ db, config, sendPush }) {
 
   // ---------- Opening hours and reports: owner and manager ----------
 
-  api.get('/staff/schedule', signedIn('owner', 'manager'), (req, res) => res.json(schedule.scheduleView(db)))
+  api.get('/staff/schedule', signedIn(...MANAGERS), (req, res) => res.json(schedule.scheduleView(db)))
 
-  api.put('/staff/schedule', signedIn('owner', 'manager'), (req, res) => {
+  api.put('/staff/schedule', signedIn(...MANAGERS), (req, res) => {
     schedule.saveSchedule(db, req.staff, req.body)
     tellAllMenu() // customers' pages fetch the new hours
     res.status(204).end()
   })
 
-  api.post('/staff/schedule/override', signedIn('owner', 'manager'), (req, res) => {
+  api.post('/staff/schedule/override', signedIn(...MANAGERS), (req, res) => {
     schedule.setOverride(db, req.staff, req.body?.mode)
     tellAllMenu()
     res.status(204).end()
@@ -337,15 +338,19 @@ export function createApp({ db, config, sendPush }) {
     'Content-Disposition': `attachment; filename="${name}"`,
   })
 
-  api.get('/staff/reports/download', signedIn('owner', 'manager'), (req, res) => {
+  api.get('/staff/stats', signedIn(...MANAGERS), (req, res) => {
+    res.json(reports.salesStats(db, String(req.query.period), String(req.query.date)))
+  })
+
+  api.get('/staff/reports/download', signedIn(...MANAGERS), (req, res) => {
     const { period, date } = req.query
     const [from, to] = reports.periodRange(String(period), String(date))
     sendSheet(res, reports.fileName(period, from, to)).send(reports.buildReport(db, from, to))
   })
 
-  api.get('/staff/reports/files', signedIn('owner', 'manager'), (req, res) => res.json(reports.listReports(config.reportsDir)))
+  api.get('/staff/reports/files', signedIn(...MANAGERS), (req, res) => res.json(reports.listReports(config.reportsDir)))
 
-  api.get('/staff/reports/files/:name', signedIn('owner', 'manager'), (req, res) => {
+  api.get('/staff/reports/files/:name', signedIn(...MANAGERS), (req, res) => {
     // Only names from the list, so the request cannot reach any other file.
     const { name } = req.params
     if (!reports.listReports(config.reportsDir).includes(name)) fail(404, 'No such report')

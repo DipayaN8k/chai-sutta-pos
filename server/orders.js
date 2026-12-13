@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
+import { COOKING, MANAGERS, PAYMENT } from './roles.js'
 
 export const LIMITS = { lines: 30, qty: 20, note: 200, unpaidPerGuest: 3 }
 const REVIVE_MS = 3 * 60 * 60 * 1000 // an expired order can still be confirmed for this long
@@ -141,10 +142,10 @@ export function cancelByGuest(db, guestHash, id) {
 }
 
 const MOVES = {
-  enable: { roles: ['owner', 'manager'], from: ['awaiting_payment', 'expired'], to: 'cooking' },
-  cancel: { roles: ['owner', 'manager'], from: ['awaiting_payment', 'cooking', 'ready'], to: 'cancelled' },
-  ready: { roles: ['owner', 'manager', 'kitchen'], from: ['cooking'], to: 'ready' },
-  collected: { roles: ['owner', 'manager', 'kitchen'], from: ['ready'], to: 'collected' },
+  enable: { roles: PAYMENT, from: ['awaiting_payment', 'expired'], to: 'cooking' },
+  cancel: { roles: PAYMENT, from: ['awaiting_payment', 'cooking', 'ready'], to: 'cancelled' },
+  ready: { roles: COOKING, from: ['cooking'], to: 'ready' },
+  collected: { roles: PAYMENT, from: ['ready'], to: 'collected' },
 }
 
 /** Staff status changes. Returns the guest hash so only that customer's screen is told. */
@@ -157,6 +158,10 @@ export function moveOrder(db, staff, id, action, body = {}) {
     const order = UUID.test(id) && db.prepare('SELECT * FROM orders WHERE id = ?').get(id)
     if (!order) fail(404, 'Order not found')
     if (!move.from.includes(order.status)) fail(409, `This order is already ${order.status.replace('_', ' ')}`)
+    // Cancelling after payment means a refund, so that needs a manager.
+    if (action === 'cancel' && order.status !== 'awaiting_payment' && !MANAGERS.includes(staff.role)) {
+      fail(403, 'Ask a manager to cancel a paid order')
+    }
 
     const now = Date.now()
     if (action === 'enable') {
@@ -175,7 +180,16 @@ export function moveOrder(db, staff, id, action, body = {}) {
   })
 }
 
-export function staffOrders(db, config) {
+export function staffOrders(db, config, role) {
+  // The kitchen gets what to cook and nothing about money or payment.
+  if (role === 'kitchen') {
+    const cooking = db.prepare(`SELECT * FROM orders WHERE status = 'cooking' ORDER BY paid_at`).all()
+    return withItems(db, cooking).map(o => ({
+      id: o.id, shortId: o.shortId, token: o.token, status: o.status, note: o.note,
+      createdAt: o.createdAt, updatedAt: o.updatedAt,
+      items: o.items.map(i => ({ name: i.name, addons: i.addons, qty: i.qty })),
+    }))
+  }
   const now = Date.now()
   const active = db.prepare(`SELECT * FROM orders WHERE status IN ('awaiting_payment','cooking','ready')
                              ORDER BY COALESCE(paid_at, created_at)`).all()

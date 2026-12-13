@@ -30,21 +30,68 @@ export function periodRange(period, date) {
 
 export const fileName = (period, from, to) => `report-${period}-${from}${from === to ? '' : `_to_${to}`}.xlsx`
 
-export function buildReport(db, from, to) {
+/** Everything counted about a range of days. The spreadsheet and the dashboard both use this. */
+function figures(db, from, to) {
   const inRange = 'day BETWEEN ? AND ?'
-  const totals = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(tax_paise),0) AS tax
-                             FROM orders WHERE ${inRange} AND ${PAID}`).get(from, to)
-  const methods = db.prepare(`SELECT paid_method AS m, COUNT(*) AS n, SUM(total_paise) AS total
-                              FROM orders WHERE ${inRange} AND ${PAID} GROUP BY paid_method`).all(from, to)
-  const lost = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total FROM orders
-                           WHERE ${inRange} AND status = 'cancelled' AND paid_at IS NOT NULL`).get(from, to)
-  const unpaid = db.prepare(`SELECT status, COUNT(*) AS n FROM orders
-                             WHERE ${inRange} AND status IN ('cancelled','expired') AND paid_at IS NULL GROUP BY status`).all(from, to)
-  const days = db.prepare(`SELECT day, COUNT(*) AS n, SUM(total_paise) AS total FROM orders
-                           WHERE ${inRange} AND ${PAID} GROUP BY day ORDER BY day`).all(from, to)
-  const dishes = db.prepare(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.qty * i.unit_paise) AS sales
-                             FROM order_items i JOIN orders o ON o.id = i.order_id
-                             WHERE o.day BETWEEN ? AND ? AND o.${PAID} GROUP BY i.name ORDER BY qty DESC, i.name`).all(from, to)
+  return {
+    totals: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(tax_paise),0) AS tax
+                        FROM orders WHERE ${inRange} AND ${PAID}`).get(from, to),
+    methods: db.prepare(`SELECT paid_method AS m, COUNT(*) AS n, SUM(total_paise) AS total
+                         FROM orders WHERE ${inRange} AND ${PAID} GROUP BY paid_method`).all(from, to),
+    lost: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total FROM orders
+                      WHERE ${inRange} AND status = 'cancelled' AND paid_at IS NOT NULL`).get(from, to),
+    unpaid: db.prepare(`SELECT status, COUNT(*) AS n FROM orders
+                        WHERE ${inRange} AND status IN ('cancelled','expired') AND paid_at IS NULL GROUP BY status`).all(from, to),
+    days: db.prepare(`SELECT day, COUNT(*) AS n, SUM(total_paise) AS total FROM orders
+                      WHERE ${inRange} AND ${PAID} GROUP BY day ORDER BY day`).all(from, to),
+    dishes: db.prepare(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.qty * i.unit_paise) AS sales
+                        FROM order_items i JOIN orders o ON o.id = i.order_id
+                        WHERE o.day BETWEEN ? AND ? AND o.${PAID} GROUP BY i.name ORDER BY qty DESC, i.name`).all(from, to),
+    // India is 5 hours 30 minutes ahead of UTC and has no summer time.
+    hours: db.prepare(`SELECT CAST(strftime('%H', created_at / 1000 + 19800, 'unixepoch') AS INTEGER) AS hour,
+                       COUNT(*) AS n, SUM(total_paise) AS total FROM orders
+                       WHERE ${inRange} AND ${PAID} GROUP BY hour ORDER BY hour`).all(from, to),
+  }
+}
+
+/** The same length of time before. A period still running is compared with the same number of days. */
+function previousRange(period, from, to, today) {
+  const elapsed = today >= from && today <= to ? daysBetween(from, today) : daysBetween(from, to)
+  const before = period === 'month' ? addDays(from, -1) : addDays(to, -{ day: 1, week: 7, '2weeks': 14 }[period])
+  const [start, end] = periodRange(period, before)
+  const sameDays = addDays(start, elapsed)
+  return [start, sameDays < end ? sameDays : end]
+}
+
+export function salesStats(db, period, date, now = Date.now()) {
+  const [from, to] = periodRange(period, date)
+  const today = cafeTime(now).day
+  const current = figures(db, from, to)
+  const [previousFrom, previousTo] = previousRange(period, from, to, today)
+  const previous = figures(db, previousFrom, previousTo).totals
+  const byDay = new Map(current.days.map(d => [d.day, d]))
+  const days = []
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    days.push({ day, orders: byDay.get(day)?.n || 0, totalPaise: byDay.get(day)?.total || 0 })
+  }
+  return {
+    period, from, to, today,
+    orders: current.totals.n,
+    totalPaise: current.totals.total,
+    taxPaise: current.totals.tax,
+    previous: { from: previousFrom, to: previousTo, orders: previous.n, totalPaise: previous.total },
+    days,
+    hours: current.hours.map(h => ({ hour: h.hour, orders: h.n, totalPaise: h.total })),
+    dishes: current.dishes.slice(0, 10).map(d => ({ name: d.name, qty: d.qty, salesPaise: d.sales })),
+    methods: current.methods.map(m => ({ method: m.m, orders: m.n, totalPaise: m.total })),
+    refunds: { orders: current.lost.n, totalPaise: current.lost.total },
+    unpaid: current.unpaid.map(u => ({ status: u.status, orders: u.n })),
+  }
+}
+
+export function buildReport(db, from, to) {
+  const { totals, methods, lost, unpaid, days, dishes } = figures(db, from, to)
+  const inRange = 'day BETWEEN ? AND ?'
   const orders = db.prepare(`SELECT * FROM orders WHERE ${inRange} AND paid_at IS NOT NULL ORDER BY day, token`).all(from, to)
   const items = db.prepare('SELECT name, addons, qty FROM order_items WHERE order_id = ? ORDER BY id')
   const time = ms => {
