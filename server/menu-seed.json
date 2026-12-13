@@ -1,0 +1,2191 @@
+{
+ "sections": [
+  {
+   "page": "Chai & Sips",
+   "name": "Hot milk tea",
+   "note": "Served in a kulhad.",
+   "dishes": [
+    {
+     "name": "Kadak Chai",
+     "price": null,
+     "veg": true,
+     "description": "Strong, milky, everyday.",
+     "flag": null
+    },
+    {
+     "name": "Adrak Chai",
+     "price": null,
+     "veg": true,
+     "description": "With fresh ginger.",
+     "flag": null
+    },
+    {
+     "name": "Kesar Chai",
+     "price": null,
+     "veg": true,
+     "description": "Saffron chai. The regulars' pick.",
+     "flag": "House fave"
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Herbal tea",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Black Tea",
+     "price": 50,
+     "veg": true,
+     "description": "Strong brew, robust flavour.",
+     "flag": null
+    },
+    {
+     "name": "Green Tea",
+     "price": 79,
+     "veg": true,
+     "description": "Light and refreshing.",
+     "flag": null
+    },
+    {
+     "name": "Rose Oolong Tea",
+     "price": 89,
+     "veg": true,
+     "description": "Floral rose, smooth oolong.",
+     "flag": null
+    },
+    {
+     "name": "First Flush Tea",
+     "price": 89,
+     "veg": true,
+     "description": "The season's first tender harvest.",
+     "flag": null
+    },
+    {
+     "name": "Earl Grey Tea",
+     "price": 89,
+     "veg": true,
+     "description": "Black tea with bergamot.",
+     "flag": null
+    },
+    {
+     "name": "Hibiscus Oolong Tea",
+     "price": 89,
+     "veg": true,
+     "description": "Tart hibiscus, smooth oolong.",
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Hot coffee",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Espresso",
+     "price": 89,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hot Americano",
+     "price": 115,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cappuccino",
+     "price": 135,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Flat White / Latte",
+     "price": 135,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Macchiato",
+     "price": 139,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hot Mocha",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hot Chocolate",
+     "price": 198,
+     "veg": true,
+     "description": "Thick, dark and cosy.",
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Iced coffee",
+   "note": "Add ice cream ₹30 · coffee boba ₹50",
+   "dishes": [
+    {
+     "name": "Iced Americano",
+     "price": 125,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Iced Cappuccino",
+     "price": 145,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Classic Cold Coffee",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Caramel Cold Coffee",
+     "price": 169,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Vietnamese Cold",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": "New"
+    },
+    {
+     "name": "Ice Cream Coffee",
+     "price": 199,
+     "veg": true,
+     "description": null,
+     "flag": "New"
+    }
+   ],
+   "addons": [
+    {
+     "name": "Ice cream",
+     "price": 30
+    },
+    {
+     "name": "Coffee boba",
+     "price": 50
+    }
+   ]
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Iced tea",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Lemon Iced Tea",
+     "price": 145,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Orange Iced Tea",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Strawberry Iced Tea",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Peach Iced Tea",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mint Iced Tea",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mango Iced Tea",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Mocktails",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Fresh Lime Soda",
+     "price": 145,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Lime Jeera Mint",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Virgin Mojito",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Blue Lagoon",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mint Mango Fizz",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Sunrise Orange",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Strawberry Mojito",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "Milkshakes",
+   "note": "Add mango or strawberry boba ₹60 · ice cream ₹30",
+   "dishes": [
+    {
+     "name": "KitKat Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Oreo Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mango Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Blackcurrant Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Strawberry Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Custard Apple Shake",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Walnut Brownie Shake",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": [
+    {
+     "name": "Mango boba",
+     "price": 60
+    },
+    {
+     "name": "Strawberry boba",
+     "price": 60
+    },
+    {
+     "name": "Ice cream",
+     "price": 30
+    }
+   ]
+  },
+  {
+   "page": "Chai & Sips",
+   "name": "With your chai",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Butter Croissant",
+     "price": 168,
+     "veg": true,
+     "description": "Flaky, buttery, baked fresh.",
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Momo-mia",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Veg Steam Momo",
+     "price": 145,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Fried Momo",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Pan Fried Momo",
+     "price": 170,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Momo Platter",
+     "price": 429,
+     "veg": true,
+     "description": null,
+     "flag": "For sharing"
+    },
+    {
+     "name": "Chicken Steam Momo",
+     "price": 159,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Chicken Fried Momo",
+     "price": 169,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Pan Fried Momo",
+     "price": 179,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Momo Platter",
+     "price": 459,
+     "veg": false,
+     "description": null,
+     "flag": "For sharing"
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Saucy momos",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Chilli Veg Momo",
+     "price": 180,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Chicken Momo",
+     "price": 200,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "65 Veg Momo",
+     "price": 180,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "65 Chicken Momo",
+     "price": 200,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Butter Garlic Veg Momo",
+     "price": 200,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Butter Garlic Chicken Momo",
+     "price": 220,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Thukpa",
+   "note": "Add egg ₹20 · chicken ₹30 · mushroom ₹25",
+   "dishes": [
+    {
+     "name": "Veg Thukpa",
+     "price": 195,
+     "veg": true,
+     "description": "Hearty Himalayan noodle soup with fresh vegetables.",
+     "flag": null
+    },
+    {
+     "name": "Chicken Thukpa",
+     "price": 235,
+     "veg": false,
+     "description": "Noodle soup with chicken, vegetables and spiced broth.",
+     "flag": null
+    }
+   ],
+   "addons": [
+    {
+     "name": "Egg",
+     "price": 20
+    },
+    {
+     "name": "Chicken",
+     "price": 30
+    },
+    {
+     "name": "Mushroom",
+     "price": 25
+    }
+   ]
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Soup",
+   "note": "Add egg ₹20 · mushroom ₹25 · corn ₹25 · chicken ₹30",
+   "dishes": [
+    {
+     "name": "Vegetable Soup",
+     "price": 145,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mushroom Soup",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Soup",
+     "price": 165,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Corn & Chicken Soup",
+     "price": 175,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": [
+    {
+     "name": "Egg",
+     "price": 20
+    },
+    {
+     "name": "Mushroom",
+     "price": 25
+    },
+    {
+     "name": "Corn",
+     "price": 25
+    },
+    {
+     "name": "Chicken",
+     "price": 30
+    }
+   ]
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Garlic bread",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Classic Garlic Bread",
+     "price": 135,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Garlic Bread",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Corn & Cheese Garlic Bread",
+     "price": 179,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mushroom Cheese Garlic Bread",
+     "price": 179,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Cheese Garlic Bread",
+     "price": 189,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Cheese Garlic Bread",
+     "price": 189,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Cheese Garlic Bread",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Momo-Mia & Soup",
+   "name": "Salad bowl",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Sautéed Mushroom Salad",
+     "price": 249,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Sautéed Paneer Salad",
+     "price": 289,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Sautéed Chicken Salad",
+     "price": 279,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg & Chicken Salad",
+     "price": 299,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chinese Corner",
+   "name": "Appetizers veg",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Crispy Chilli Potato",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": "Must try"
+    },
+    {
+     "name": "Mushroom Pepper Salt",
+     "price": 178,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Soyabean",
+     "price": 178,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Babycorn",
+     "price": 180,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Mushroom",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Paneer",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Pepper Salt",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Creamy Paneer",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Satay",
+     "price": 220,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chinese Corner",
+   "name": "Appetizers non-veg",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Butter Garlic Chicken",
+     "price": 180,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Konjee Crispy Chicken",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken 65",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Sliced Pan Fried Chicken",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hunan Chicken",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Pepper Salt",
+     "price": 188,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hot Garlic Chicken",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Chicken",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Garlic Lollipop",
+     "price": 200,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli B.B.Q Lollipop",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Chicken Lollipop",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Dragon Chicken",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chinese Corner",
+   "name": "Fish & prawn",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Fish Finger",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fish & Chips",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Pan Fried Fish",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Pepper Salt",
+     "price": 255,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Lemon Prawn",
+     "price": 245,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Hot Garlic Prawn",
+     "price": 265,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Dragon Prawn",
+     "price": 265,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Butter Garlic Prawn",
+     "price": 265,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Honey Prawn",
+     "price": 265,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chinese Corner",
+   "name": "Wings & poppers",
+   "note": null,
+   "dishes": [
+    {
+     "name": "B.B.Q Fried Wings",
+     "price": 200,
+     "veg": false,
+     "description": null,
+     "flag": "Must try"
+    },
+    {
+     "name": "Chilli Garlic Wings",
+     "price": 200,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "B.B.Q Poppers",
+     "price": 205,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Garlic Poppers",
+     "price": 205,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Chinese Corner",
+   "name": "Rice + noodles",
+   "note": "Wok tossed, burnt garlic or chilli garlic: same price.",
+   "dishes": [
+    {
+     "name": "Veg Fried Rice",
+     "price": 149,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Noodles",
+     "price": 149,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Fried Rice",
+     "price": 165,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Noodles",
+     "price": 165,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken Rice",
+     "price": 175,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken Noodles",
+     "price": 175,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mix Prawn Rice",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mix Prawn Noodles",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao & Bowls",
+   "name": "Grilled bao burger",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Mushroom Cheese Grilled Bao",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Aloo Tikki Cheese Grilled Bao",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Cheese Grilled Bao",
+     "price": 215,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Cheese Grilled Bao",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Popper Grilled Bao",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "B.B.Q Chicken Grilled Bao",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Chicken Sausage Grilled Bao",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fish Cracker Grilled Bao",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Popper Grilled Bao",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao & Bowls",
+   "name": "Rice & noodles bowl",
+   "note": "Fried rice or noodles, with a dry side.",
+   "dishes": [
+    {
+     "name": "Veg + Chilli Mushroom Bowl",
+     "price": 210,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg + Chilli Paneer Bowl",
+     "price": 235,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken + Chilli Chicken Bowl",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken + Chilli Garlic Popper Bowl",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken + Butter Garlic Chicken Bowl",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken + Chilli Fish Bowl",
+     "price": 245,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken + Chilli Prawn Bowl",
+     "price": 265,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao & Bowls",
+   "name": "Ema datshi",
+   "note": "Bhutan's chilli-cheese curry, served with steamed rice.",
+   "dishes": [
+    {
+     "name": "Chilli Cheese Mushroom",
+     "price": 199,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Cheese Paneer",
+     "price": 199,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Cheese Chicken",
+     "price": 219,
+     "veg": false,
+     "description": null,
+     "flag": "Must try"
+    },
+    {
+     "name": "Chilli Cheese Chicken Sausage",
+     "price": 249,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Bao-khao",
+   "note": "Soft steamed bao, two to a plate.",
+   "dishes": [
+    {
+     "name": "Chilli Mushroom Bao",
+     "price": 188,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Babycorn Bao",
+     "price": 188,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chilli Paneer Bao",
+     "price": 198,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "B.B.Q Chicken Bao",
+     "price": 198,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Chicken Cracker Bao",
+     "price": 198,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Sausage Bao",
+     "price": 238,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Cracker Bao",
+     "price": 248,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "All-in-one Bao Platter (7 pcs)",
+     "price": 949,
+     "veg": false,
+     "description": "One of every bao. Bring friends.",
+     "flag": "For sharing"
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Fried chicken",
+   "note": "Sauce tossed: BBQ or chilli garlic +₹30, butter garlic +₹40 · cheese spread ₹49",
+   "dishes": [
+    {
+     "name": "Chicken Popcorn",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Chicken Strips (6 pcs)",
+     "price": 198,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fried Wings (6 pcs)",
+     "price": 198,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Fritters (3 pcs)",
+     "price": 198,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fried Chicken Platter",
+     "price": 738,
+     "veg": false,
+     "description": null,
+     "flag": "For sharing"
+    }
+   ],
+   "addons": [
+    {
+     "name": "BBQ sauce toss",
+     "price": 30
+    },
+    {
+     "name": "Chilli garlic toss",
+     "price": 30
+    },
+    {
+     "name": "Butter garlic toss",
+     "price": 40
+    },
+    {
+     "name": "Cheese spread",
+     "price": 49
+    }
+   ]
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Fried delights",
+   "note": null,
+   "dishes": [
+    {
+     "name": "French Fries",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Aloo Tikki",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Finger (6 pcs)",
+     "price": 225,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken & Chips",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fish Finger (6 pcs)",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fish & Chips",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Poppers (5 pcs)",
+     "price": 245,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Fries & loaders",
+   "note": "French fries loaded with cheese spread.",
+   "dishes": [
+    {
+     "name": "Fries + Paneer Crackers",
+     "price": 299,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fries + Chicken Poppers",
+     "price": 299,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fries + Prawn Poppers",
+     "price": 299,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Pasta",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Veg Alfredo Pasta",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Arrabiata Pasta",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Mix Sauce Pasta",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Alfredo Pasta",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": "Must try"
+    },
+    {
+     "name": "Chicken Arrabiata Pasta",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Mix Sauce Pasta",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Lasagna",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Veg Lasagna",
+     "price": 225,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Lasagna",
+     "price": 250,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Bao-Khao, Pasta & Sizzlers",
+   "name": "Sizzlers",
+   "note": "Fried rice or noodles on a hot plate.",
+   "dishes": [
+    {
+     "name": "Veg + Chilli Paneer Sizzler",
+     "price": 329,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg + Chilli Chicken Sizzler",
+     "price": 349,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg + Butter Garlic Chicken Sizzler",
+     "price": 349,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg + Chilli Lollipop Sizzler",
+     "price": 379,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg + Chilli Prawn Sizzler",
+     "price": 399,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Pizza, Sandwich & Wraps",
+   "name": "Pizza",
+   "note": "Flavour: peri peri, BBQ sauce or tandoori · extra cheese ₹79 · extra chicken ₹30 · extra topping ₹30",
+   "dishes": [
+    {
+     "name": "Margherita Pizza",
+     "price": 299,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Golden Corn Pizza",
+     "price": 345,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mushroom Pizza",
+     "price": 385,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Pizza",
+     "price": 395,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Mushroom Paneer Overload",
+     "price": 450,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Pizza",
+     "price": 395,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Popcorn Pizza",
+     "price": null,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Sausage Pizza",
+     "price": 425,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Pizza",
+     "price": 445,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Popper Pizza",
+     "price": 445,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn & Chicken Pizza",
+     "price": 475,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Overloaded Pizza",
+     "price": 475,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    }
+   ],
+   "addons": [
+    {
+     "name": "Peri peri flavour",
+     "price": 0
+    },
+    {
+     "name": "BBQ flavour",
+     "price": 0
+    },
+    {
+     "name": "Tandoori flavour",
+     "price": 0
+    },
+    {
+     "name": "Extra cheese",
+     "price": 79
+    },
+    {
+     "name": "Extra chicken",
+     "price": 30
+    },
+    {
+     "name": "Extra topping",
+     "price": 30
+    }
+   ]
+  },
+  {
+   "page": "Pizza, Sandwich & Wraps",
+   "name": "Sandwich",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Cheese Corn Sandwich",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Mushroom Cheese Sandwich",
+     "price": 175,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Cheese Sandwich",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Corn & Paneer Club Sandwich",
+     "price": 215,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Cheese Sandwich",
+     "price": 165,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Cheese Sandwich",
+     "price": 175,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Sausage Sandwich",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Chicken Club Sandwich",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Pizza, Sandwich & Wraps",
+   "name": "Burgers",
+   "note": "Extra cheese ₹25 · extra patty ₹60",
+   "dishes": [
+    {
+     "name": "Aloo Tikki Burger",
+     "price": 155,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Patty Burger",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Patty Burger",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Fried Chicken Burger",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": [
+    {
+     "name": "Extra cheese",
+     "price": 25
+    },
+    {
+     "name": "Extra patty",
+     "price": 60
+    }
+   ]
+  },
+  {
+   "page": "Pizza, Sandwich & Wraps",
+   "name": "Wraps",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Cheese Corn Wrap",
+     "price": 165,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Mushroom Wrap",
+     "price": 170,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Aloo Tikki Wrap",
+     "price": 180,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Paneer Wrap",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Chicken Wrap",
+     "price": 175,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Popcorn Wrap",
+     "price": 185,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Sausage Wrap",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cheese Prawn Wrap",
+     "price": 215,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Pizza, Sandwich & Wraps",
+   "name": "Laccha paratha taco",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Mushroom Cheese Taco",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Aloo Tikki Veggie Taco",
+     "price": 185,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Cheese Taco",
+     "price": 195,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Cheese Taco",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Popper Taco",
+     "price": 195,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Prawn Popper Taco",
+     "price": 225,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Combo Menu",
+   "name": "Veg Indo-Chinese combo",
+   "note": "Veg fried rice or noodles, with:",
+   "dishes": [
+    {
+     "name": "Veg Rice / Noodles + Chilli Babycorn",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Rice / Noodles + Chilli Mushroom",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Rice / Noodles + Creamy Mushroom",
+     "price": 190,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Veg Rice / Noodles + Chilli Paneer (4 pcs)",
+     "price": 210,
+     "veg": true,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Veg Rice / Noodles + Creamy Paneer (4 pcs)",
+     "price": 210,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Combo Menu",
+   "name": "Non-veg Indo-Chinese combo",
+   "note": "Egg fried rice or noodles, with: · extra egg ₹15 · chicken ₹30 · prawn ₹40",
+   "dishes": [
+    {
+     "name": "Egg Rice / Noodles + Chilli Chicken (4 pcs)",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": "Bestseller"
+    },
+    {
+     "name": "Egg Rice / Noodles + Butter Garlic Chicken (4 pcs)",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Hunan Chicken (5 pcs)",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Chicken 65 (4 pcs)",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Hot Garlic Chicken (4 pcs)",
+     "price": 210,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Chilli Lollipop (4 pcs)",
+     "price": 220,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + B.B.Q Lollipop (4 pcs)",
+     "price": 220,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Chilli Prawn (4 pcs)",
+     "price": 235,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Chilli Fish (4 pcs)",
+     "price": 235,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Egg Rice / Noodles + Butter Garlic Prawn (4 pcs)",
+     "price": 245,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": [
+    {
+     "name": "Extra egg",
+     "price": 15
+    },
+    {
+     "name": "Extra chicken",
+     "price": 30
+    },
+    {
+     "name": "Extra prawn",
+     "price": 40
+    }
+   ]
+  },
+  {
+   "page": "Platters & Mishti Mukh",
+   "name": "Platters",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Veg Breakfast Platter",
+     "price": 425,
+     "veg": true,
+     "description": "Sautéed paneer and veggies, 2 hash browns, fries, 4 garlic breads.",
+     "flag": "For sharing"
+    },
+    {
+     "name": "Veg Chinese Platter",
+     "price": 478,
+     "veg": true,
+     "description": "Veg noodles, veg fried rice, chilli paneer (5 pcs), chilli mushroom, fries.",
+     "flag": "For sharing"
+    },
+    {
+     "name": "Non-veg Breakfast Platter",
+     "price": 489,
+     "veg": false,
+     "description": "Sautéed chicken, 2 sunny-side-up eggs, veggies, 2 hash browns, fries, garlic bread.",
+     "flag": "For sharing"
+    },
+    {
+     "name": "Non-veg Chinese Platter",
+     "price": 498,
+     "veg": false,
+     "description": "Egg chicken noodles and fried rice, chilli chicken (4), butter garlic chicken (4), fries.",
+     "flag": "For sharing"
+    },
+    {
+     "name": "Sausage Platter",
+     "price": 599,
+     "veg": false,
+     "description": "Boiled, grilled, chilli garlic and BBQ sausage, 4 garlic breads.",
+     "flag": "For sharing"
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Platters & Mishti Mukh",
+   "name": "Pan grilled",
+   "note": "With sautéed veggies and white creamy sauce.",
+   "dishes": [
+    {
+     "name": "Grilled Paneer Cubes",
+     "price": 429,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Grilled Chicken Cubes",
+     "price": 469,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Grilled Paneer & Chicken Cubes",
+     "price": 499,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Platters & Mishti Mukh",
+   "name": "Croissant sandwich",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Sautéed Mushroom Cheese Croissant",
+     "price": 249,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Paneer Veggie Cheese Croissant",
+     "price": 279,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Veggie Cheese Croissant",
+     "price": 289,
+     "veg": false,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Chicken Sausage Cheese Croissant",
+     "price": 299,
+     "veg": false,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Platters & Mishti Mukh",
+   "name": "Sweet croissants",
+   "note": null,
+   "dishes": [
+    {
+     "name": "Nutella Croissant",
+     "price": 179,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Cream Cheese Croissant",
+     "price": 198,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Strawberry Cream Cheese Croissant",
+     "price": 215,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Blueberry Cream Cheese Croissant",
+     "price": 215,
+     "veg": true,
+     "description": null,
+     "flag": null
+    }
+   ],
+   "addons": []
+  },
+  {
+   "page": "Platters & Mishti Mukh",
+   "name": "Mishti mukh",
+   "note": "Desserts. Prices at the counter.",
+   "dishes": [
+    {
+     "name": "Vanilla Ice Cream",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "KitKat Sundae",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Oreo Sundae",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Walnut Brownie",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": "House fave"
+    },
+    {
+     "name": "Molten Choco Lava",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Brownie with Ice Cream",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Choco Lava with Ice Cream",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": null
+    },
+    {
+     "name": "Sizzling Brownie with Ice Cream",
+     "price": null,
+     "veg": true,
+     "description": null,
+     "flag": "Must try"
+    }
+   ],
+   "addons": []
+  }
+ ]
+}

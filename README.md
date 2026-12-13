@@ -1,2 +1,112 @@
-# chai-sutta-pos
-Point-of-sale system for Chai Sutta.
+# Chai Sutta Chronicles POS
+
+QR ordering with token numbers. React screens, Node server, SQLite database.
+
+Customer orders, gets a temporary token, pays by UPI or at the counter. The manager checks
+the money and enables the token. The kitchen marks it ready, and the customer's phone alerts.
+
+## Run it
+
+Needs Node 22.13 or newer.
+
+```powershell
+npm install
+npm run build
+Copy-Item .env.example .env   # then edit .env
+npm run staff -- owner owner
+npm start
+```
+
+Customers: `http://localhost:3000` · Staff: `http://localhost:3000/staff`
+
+## Logins
+
+| Role | Can do |
+| --- | --- |
+| owner | Everything, plus add and remove staff on the **Users** screen |
+| manager | Take payments, edit the menu, see takings |
+| kitchen | Cook, mark ready, switch stock |
+
+The owner is created on the server with the command above, and everyone else on the **Users**
+screen. To reset a forgotten owner password, run the same command again. For an extra
+6-digit authenticator code on an account (optional), run:
+
+```powershell
+node --env-file-if-exists=.env scripts/create-staff.js owner owner --2fa
+```
+
+## Passwords and recovery
+
+Passwords are stored as salted scrypt hashes (`scrypt$32768$8$3$salt$key`), never as text.
+No email addresses are stored, so there is no email reset.
+
+| Situation | What to do |
+| --- | --- |
+| Change your own password | **Account** tab. Other devices are logged out |
+| Manager or kitchen forgot theirs | Owner uses **Reset password** on the **Users** screen. The person then chooses their own |
+| Owner forgot theirs | **Forgot your password?** on the login screen, with a recovery code |
+| Owner has no recovery code | Run `npm run staff -- <name> owner` on the server |
+
+The owner should create recovery codes on the **Account** tab on the first day and keep them
+offline. Each works once, and also removes a lost authenticator code.
+
+## Ready alerts
+
+After ordering, a customer can tap **Notify me when ready**. The alert then arrives even with
+the page closed (Web Push). The server makes its own signing keys on first start and keeps them
+in the database; no account or fee is needed.
+
+- Needs HTTPS on the live site (`localhost` is fine for testing) and internet on the server.
+- iPhone: only if the site is first added to the Home Screen, and the order is placed from there.
+- Optional: `PUSH_CONTACT` in `.env`, a web or `mailto:` address sent to the push services.
+
+## Automation
+
+| What | How it works | Where to change it |
+| --- | --- | --- |
+| Opening hours | Ordering switches off outside them (default 11:00 to 22:30, India time) | **Hours** tab, owner or manager. "Open now" and "Pause ordering" last until midnight |
+| Morning stock reset | Out-of-stock dishes become available at 06:00. Removed dishes stay removed | **Hours** tab |
+| Reports | An Excel file for the day is saved 30 minutes after closing, plus week and 2-week files on Sundays and a month file on the last day | **Reports** tab; files are in `data/reports` |
+
+The server must be running for these. After a stop it catches up on the stock reset and on
+reports for the last 31 days. Reports are built from the order tables, so there is no second
+database.
+
+## Local trial
+
+For a local trial with test data and test logins (written to `data/dev-logins.txt`), create
+`data/dev.env` with `DB_PATH=data/dev.db`, then:
+
+```powershell
+node --env-file=data/dev.env scripts/dev-logins.js
+node --env-file=data/dev.env server/index.js
+```
+
+## Other commands
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Security, order-flow and automation tests |
+| `npm run backup` | Copies the database to `backups/` |
+| `npm run staff -- <name> <role>` | Creates a login or resets its password, from the server |
+| `node scripts/import-menu.js <menu-book-data.js>` | Rebuilds the starting menu from the website file |
+
+The starting menu is loaded only into an empty database. After that, change the menu on the
+staff screen.
+
+## Layout
+
+```
+server/     API, database, security (app.js has all routes)
+client/     React screens (Customer.jsx, Staff.jsx)
+scripts/    staff logins, backup, menu import
+test/       API tests
+```
+
+## Before going live
+
+- Host with Node, a persistent disk and HTTPS. Run one instance only.
+- Set `NODE_ENV=production`, `PUBLIC_ORIGIN`, `TRUST_PROXY`, `UPI_ID`, `TAX_PERCENT`.
+- Create the owner login, then add staff on the Users screen. Do not copy `data/dev.db` to the server.
+- Test "Open Google Pay" with a small payment on Android and iPhone.
+- Schedule `npm run backup` and keep copies off the server.
