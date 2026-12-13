@@ -89,17 +89,18 @@ node --env-file=data/dev.env server/index.js
 | `npm test` | Security, order-flow and automation tests |
 | `npm run backup` | Copies the database to `backups/` |
 | `npm run staff -- <name> <role>` | Creates a login or resets its password, from the server |
-| `node scripts/import-menu.js <menu-book-data.js>` | Rebuilds the starting menu from the website file |
+| `npm run menu` | Replaces the database menu with `server/menu-seed.json`, after a backup |
 
-The starting menu is loaded only into an empty database. After that, change the menu on the
-staff screen.
+The menu in `server/menu-seed.json` (the takeaway menu) is loaded into an empty database. After
+that, change dishes and prices on the staff **Menu** screen. To reload the whole file, stop the
+server and run `npm run menu`; this overwrites prices and stock changed on screen.
 
 ## Layout
 
 ```
 server/     API, database, security (app.js has all routes)
 client/     React screens (Customer.jsx, Staff.jsx)
-scripts/    staff logins, backup, menu import
+scripts/    staff logins, backup, menu loading
 test/       API tests
 ```
 

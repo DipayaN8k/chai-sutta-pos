@@ -7,17 +7,17 @@ import Alerts from './Alerts.jsx'
 const ACTIVE = ['awaiting_payment', 'cooking', 'ready']
 const CART_KEY = 'csc-cart'
 
-// The handwritten line and photos for each page of the menu, as on the website.
-// The first photo is the large one.
+// The handwritten line, caption and photos for each page. The photos are from the
+// cafe's website and only illustrate the kind of food. The first one is the large one.
 const PAGE_ART = {
-  'Chai & Sips': ['tea specialists, first', 'kesar chai, in kulhads', ['drink-kesar-chai', 'drink-kulhads', 'drink-kitkat-shake', 'drink-mojito']],
-  'Momo-Mia & Soup': ['steamed, fried, saucy', 'fresh from the steamer', ['food-steam-momo', 'food-fried-momo', 'food-sandwich-popcorn']],
-  'Chinese Corner': ['wok-hot appetizers', 'chilli chicken, dry', ['food-chilli-chicken-dry', 'food-chilli-chicken', 'food-noodles-fries']],
-  'Bao & Bowls': ['grilled bao, rice bowls, ema datshi', 'grilled bao burger', ['food-grilled-bao', 'food-bao-2', 'food-noodles-gravy']],
-  'Bao-Khao, Pasta & Sizzlers': ['the dish reviewers mention most', 'bao-khao!', ['food-bao', 'food-pasta-alfredo', 'food-chicken-strips']],
-  'Pizza, Sandwich & Wraps': ['choose peri peri, BBQ or tandoori', 'chicken sausage pizza', ['food-pizza-sausage', 'food-sandwich', 'food-pizza-paneer']],
-  'Combo Menu': ['a full meal, one price', 'noodles + chilli gravy', ['food-noodles-gravy', 'food-chilli-chicken']],
-  'Platters & Mishti Mukh': ['for the table, and for dessert', 'breakfast platter', ['food-breakfast-platter', 'food-sizzling-brownie', 'food-brownie']],
+  'Chai & Coffee': ['hot and fresh', 'chai, in kulhads', ['drink-kulhads', 'drink-kesar-chai']],
+  'Cold Drinks': ['iced, fizzy and thick', 'thick shakes', ['drink-kitkat-shake', 'drink-mojito']],
+  'Sandwiches, Wraps & Burgers': ['grilled and stuffed', 'straight off the grill', ['food-sandwich', 'food-sandwich-popcorn']],
+  'Pizza & Garlic Bread': ['six inches of cheese', 'fresh from the oven', ['food-pizza-sausage', 'food-pizza-paneer']],
+  'Momo & Fried': ['steamed, fried, crispy', 'from the steamer', ['food-steam-momo', 'food-fried-momo', 'food-chicken-strips']],
+  'Saucy Starters': ['wok-hot and saucy', 'chilli chicken', ['food-chilli-chicken-dry', 'food-chilli-chicken']],
+  'Bao & Pasta': ['soft bao, saucy pasta', 'bao-khao!', ['food-bao', 'food-pasta-alfredo', 'food-bao-2']],
+  'Maggi, Wai Wai & Dessert': ['make your own, then something sweet', 'save room', ['food-brownie', 'food-sizzling-brownie']],
 }
 
 function PagePhotos({ caption, photos }) {
@@ -151,7 +151,7 @@ export default function Customer() {
       {view === 'menu'
         ? <>
             {!config.ordering.open && <p className="closed-banner" role="status">{config.ordering.message}</p>}
-            <Menu menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={config.ordering.open} />
+            <Menu menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={config.ordering.open} taxed={config.taxPercent > 0} />
             {config.ordering.open && lines.length > 0 &&
               <Cart lines={lines} taxPercent={config.taxPercent} onChange={change} onPlace={placeOrder} />}
           </>
@@ -168,7 +168,7 @@ export default function Customer() {
   )
 }
 
-function Menu({ menu, cart, onAdd, onChange, canOrder }) {
+function Menu({ menu, cart, onAdd, onChange, canOrder, taxed }) {
   const [search, setSearch] = useState('')
   const [vegOnly, setVegOnly] = useState(false)
   const [picking, setPicking] = useState(null)
@@ -208,7 +208,7 @@ function Menu({ menu, cart, onAdd, onChange, canOrder }) {
     <main className="menu">
       <div className="tools">
         <div className="search-row">
-          <input type="search" placeholder="Search momo, coffee, bao…" aria-label="Search dishes" value={search}
+          <input type="search" placeholder="Search momo, coffee, vada pav…" aria-label="Search dishes" value={search}
             onChange={e => setSearch(e.target.value)} />
           <button className={`veg-toggle ${vegOnly ? 'on' : ''}`} aria-pressed={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
             <VegMark veg /> Veg
@@ -268,7 +268,7 @@ function Menu({ menu, cart, onAdd, onChange, canOrder }) {
           ))}
         </div>
       ))}
-      <p className="fine">Prices are before taxes.</p>
+      {taxed && <p className="fine">Prices are before taxes.</p>}
       {picking && <AddonPicker {...picking} onClose={() => setPicking(null)} onAdd={ids => { onAdd(picking.dish.id, ids); setPicking(null) }} />}
     </main>
   )

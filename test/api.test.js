@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createApp } from '../server/app.js'
 import { loadConfig } from '../server/config.js'
-import { openDb } from '../server/db.js'
+import { openDb, replaceMenu } from '../server/db.js'
 import { hashPassword, newTotpSecret, totpCode, totpStep, verifyPassword } from '../server/security.js'
 import { createECDH, randomBytes, scryptSync } from 'node:crypto'
 import { generateRequestDetails } from 'web-push'
@@ -88,9 +88,25 @@ after(() => {
 })
 
 describe('menu', () => {
-  test('imports the whole printed menu', () => {
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n, 249)
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes WHERE price_paise IS NULL').get().n, 12)
+  test('loads the takeaway menu with a price on every dish', () => {
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n, 108)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes WHERE price_paise IS NULL').get().n, 0)
+    assert.equal(dish('Milk Tea').price_paise, 1500)
+    assert.equal(dish('Veggie Cheese Sandwich').veg, 1)
+    assert.equal(dish('Egg Cheese Sandwich').veg, 0)
+  })
+
+  test('replacing the menu gives new ids and keeps past orders', () => {
+    const own = openDb(':memory:')
+    const highest = () => own.prepare('SELECT MIN(id) AS low, MAX(id) AS high, COUNT(*) AS n FROM dishes').get()
+    const before = highest()
+    own.exec(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, guest_hash, created_at, updated_at)
+              VALUES ('o', '2026-12-13', 1, 'collected', 1500, 0, 1500, 'g', 1, 1);
+              INSERT INTO order_items (order_id, dish_id, name, addons, unit_paise, qty) VALUES ('o', 1, 'Old Dish', '[]', 1500, 1)`)
+    replaceMenu(own)
+    assert.equal(highest().n, before.n)
+    assert.ok(highest().low > before.high, 'no id is used again')
+    assert.equal(own.prepare('SELECT name FROM order_items').get().name, 'Old Dish')
   })
   test('security headers are set', async () => {
     const res = await client()('/api/menu')
@@ -104,17 +120,17 @@ describe('menu', () => {
 describe('ordering', () => {
   test('the server sets the price, not the phone', async () => {
     const guest = client()
-    const shake = dish('KitKat Shake')
-    const boba = db.prepare('SELECT * FROM addons WHERE section_id = ? AND name = ?').get(shake.section_id, 'Mango boba')
-    const res = await guest('/api/orders', order([{ dishId: shake.id, qty: 2, addonIds: [boba.id], price: 1, unitPaise: 1 }], { totalPaise: 1 }))
+    const maggi = dish('Plain Boil Maggi')
+    const egg = db.prepare('SELECT * FROM addons WHERE section_id = ? AND name = ?').get(maggi.section_id, 'Egg')
+    const res = await guest('/api/orders', order([{ dishId: maggi.id, qty: 2, addonIds: [egg.id], price: 1, unitPaise: 1 }], { totalPaise: 1 }))
     assert.equal(res.status, 201, res.text)
     const [mine] = (await guest('/api/orders/mine')).data
-    assert.equal(mine.subtotalPaise, (16500 + 6000) * 2)
-    assert.equal(mine.taxPaise, 2250)
-    assert.equal(mine.totalPaise, 47250)
+    assert.equal(mine.subtotalPaise, (6900 + 1500) * 2)
+    assert.equal(mine.taxPaise, 840)
+    assert.equal(mine.totalPaise, 17640)
     assert.equal(mine.status, 'awaiting_payment')
     assert.match(mine.upi, /pa=cafe@testbank/)
-    assert.match(mine.upi, /am=472\.50/)
+    assert.match(mine.upi, /am=176\.40/)
   })
 
   test('the guest cookie cannot be read by page scripts', async () => {
@@ -127,7 +143,8 @@ describe('ordering', () => {
   test('rejects bad orders', async () => {
     const guest = client()
     const tea = dish('Black Tea').id
-    const pizzaAddon = db.prepare(`SELECT id FROM addons WHERE name = 'Extra topping'`).get().id
+    const otherAddon = db.prepare(`SELECT id FROM addons WHERE name = 'BBQ sauce'`).get().id
+    db.prepare('UPDATE dishes SET price_paise = NULL WHERE name = ?').run('Black Coffee')
     const cases = [
       [[], 400],
       [[{ dishId: tea, qty: 0 }], 400],
@@ -135,8 +152,8 @@ describe('ordering', () => {
       [[{ dishId: tea, qty: 1.5 }], 400],
       [[{ dishId: tea, qty: 1000 }], 400],
       [[{ dishId: '1; DROP TABLE orders', qty: 1 }], 400],
-      [[{ dishId: tea, qty: 1, addonIds: [pizzaAddon] }], 400],
-      [[{ dishId: dish('Kadak Chai').id, qty: 1 }], 409], // no price on the menu
+      [[{ dishId: tea, qty: 1, addonIds: [otherAddon] }], 400],
+      [[{ dishId: dish('Black Coffee').id, qty: 1 }], 409], // no price set
     ]
     for (const [items, status] of cases) {
       assert.equal((await guest('/api/orders', order(items))).status, status, JSON.stringify(items))
@@ -148,7 +165,7 @@ describe('ordering', () => {
 
   test('out of stock and removed dishes cannot be ordered', async () => {
     const boss = await staffClient('boss')
-    const green = dish('Green Tea').id
+    const green = dish('Milk Tea').id
     assert.equal((await boss(`/api/staff/dishes/${green}`, { method: 'PATCH', body: { inStock: false } })).status, 204)
     const res = await client()('/api/orders', order([{ dishId: green, qty: 1 }]))
     assert.equal(res.status, 409)
@@ -157,7 +174,7 @@ describe('ordering', () => {
     assert.equal((await boss(`/api/staff/dishes/${green}`, { method: 'PATCH', body: { inStock: true, removed: true } })).status, 204)
     assert.equal((await client()('/api/orders', order([{ dishId: green, qty: 1 }]))).status, 409)
     const publicNames = (await client()('/api/menu')).data.flatMap(s => s.dishes.map(d => d.name))
-    assert.ok(!publicNames.includes('Green Tea'))
+    assert.ok(!publicNames.includes('Milk Tea'))
   })
 
   test('limits unpaid orders per phone', async () => {
