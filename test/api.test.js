@@ -1,0 +1,587 @@
+import { after, before, describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { createApp } from '../server/app.js'
+import { loadConfig } from '../server/config.js'
+import { openDb } from '../server/db.js'
+import { hashPassword, newTotpSecret, totpCode, totpStep, verifyPassword } from '../server/security.js'
+import { createECDH, randomBytes, scryptSync } from 'node:crypto'
+import { generateRequestDetails } from 'web-push'
+import { strFromU8, unzipSync } from 'fflate'
+import { periodRange, writeDueReports } from '../server/reports.js'
+import { orderingStatus, resetStock, writeSetting } from '../server/schedule.js'
+
+const password = 'correct-horse-battery'
+let db, server, base, close, secret
+const pushed = [] // alerts the server tried to send
+let reportsDir
+
+/** A tiny browser: keeps its own cookies. */
+function client() {
+  const jar = new Map()
+  return async function call(path, { method = 'GET', body, headers = {}, csrf = true } = {}) {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(csrf && method !== 'GET' ? { 'x-csc': '1' } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+        cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '),
+        ...headers,
+      },
+      body: typeof body === 'string' ? body : body && JSON.stringify(body),
+    })
+    for (const line of res.headers.getSetCookie()) {
+      const [name, value] = line.split(';')[0].split('=')
+      jar.set(name, value)
+    }
+    const text = await res.text()
+    let data = null
+    try { data = JSON.parse(text) } catch { /* empty or not JSON */ }
+    return { status: res.status, data, headers: res.headers, text }
+  }
+}
+
+async function staffClient(username, extra = {}) {
+  const call = client()
+  const res = await call('/api/staff/login', { method: 'POST', body: { username, password, ...extra } })
+  assert.equal(res.status, 200, res.text)
+  return call
+}
+
+const dish = name => db.prepare('SELECT * FROM dishes WHERE name = ?').get(name)
+const order = (items, extra = {}) => ({ method: 'POST', body: { items, ...extra } })
+const one = name => [{ dishId: dish(name).id, qty: 1 }]
+
+before(async () => {
+  db = openDb(':memory:')
+  const config = loadConfig({ UPI_ID: 'cafe@testbank', TAX_PERCENT: '5' })
+  config.limits.loginsPer15Min = 1000
+  config.limits.ordersPer10Min = 1000
+  const sendPush = async (subscription, payload, options) => pushed.push({ subscription, payload, options })
+  config.reportsDir = mkdtempSync(join(tmpdir(), 'pos-reports-'))
+  reportsDir = config.reportsDir
+  // Open all day, so the tests pass at any hour.
+  writeSetting(db, 'schedule', { hours: Array(7).fill({ closed: false, open: '00:00', close: '00:00' }), stockReset: { enabled: true, time: '06:00' } })
+  const made = createApp({ db, config, sendPush })
+  close = made.close
+  server = made.app.listen(0, '127.0.0.1')
+  await new Promise(resolve => server.once('listening', resolve))
+  base = `http://127.0.0.1:${server.address().port}`
+  secret = newTotpSecret()
+  const hash = await hashPassword(password)
+  const add = db.prepare('INSERT INTO staff (username, pass_hash, role, totp_secret) VALUES (?, ?, ?, ?)')
+  add.run('boss', hash, 'manager', null)
+  add.run('chef', hash, 'kitchen', null)
+  add.run('secure-boss', hash, 'manager', secret)
+  add.run('target', hash, 'manager', null)
+  add.run('super', hash, 'owner', null)
+})
+
+after(() => {
+  rmSync(reportsDir, { recursive: true, force: true })
+  close()
+  server.closeAllConnections()
+  server.close()
+})
+
+describe('menu', () => {
+  test('imports the whole printed menu', () => {
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n, 249)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM dishes WHERE price_paise IS NULL').get().n, 12)
+  })
+  test('security headers are set', async () => {
+    const res = await client()('/api/menu')
+    assert.match(res.headers.get('content-security-policy'), /default-src 'self'/)
+    assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(res.headers.get('x-powered-by'), null)
+  })
+})
+
+describe('ordering', () => {
+  test('the server sets the price, not the phone', async () => {
+    const guest = client()
+    const shake = dish('KitKat Shake')
+    const boba = db.prepare('SELECT * FROM addons WHERE section_id = ? AND name = ?').get(shake.section_id, 'Mango boba')
+    const res = await guest('/api/orders', order([{ dishId: shake.id, qty: 2, addonIds: [boba.id], price: 1, unitPaise: 1 }], { totalPaise: 1 }))
+    assert.equal(res.status, 201, res.text)
+    const [mine] = (await guest('/api/orders/mine')).data
+    assert.equal(mine.subtotalPaise, (16500 + 6000) * 2)
+    assert.equal(mine.taxPaise, 2250)
+    assert.equal(mine.totalPaise, 47250)
+    assert.equal(mine.status, 'awaiting_payment')
+    assert.match(mine.upi, /pa=cafe@testbank/)
+    assert.match(mine.upi, /am=472\.50/)
+  })
+
+  test('the guest cookie cannot be read by page scripts', async () => {
+    const res = await client()('/api/orders', order(one('Black Tea')))
+    const cookie = res.headers.getSetCookie().join()
+    assert.match(cookie, /HttpOnly/)
+    assert.match(cookie, /SameSite=Lax/)
+  })
+
+  test('rejects bad orders', async () => {
+    const guest = client()
+    const tea = dish('Black Tea').id
+    const pizzaAddon = db.prepare(`SELECT id FROM addons WHERE name = 'Extra topping'`).get().id
+    const cases = [
+      [[], 400],
+      [[{ dishId: tea, qty: 0 }], 400],
+      [[{ dishId: tea, qty: -3 }], 400],
+      [[{ dishId: tea, qty: 1.5 }], 400],
+      [[{ dishId: tea, qty: 1000 }], 400],
+      [[{ dishId: '1; DROP TABLE orders', qty: 1 }], 400],
+      [[{ dishId: tea, qty: 1, addonIds: [pizzaAddon] }], 400],
+      [[{ dishId: dish('Kadak Chai').id, qty: 1 }], 409], // no price on the menu
+    ]
+    for (const [items, status] of cases) {
+      assert.equal((await guest('/api/orders', order(items))).status, status, JSON.stringify(items))
+    }
+    assert.equal((await guest('/api/orders', order(one('Black Tea'), { note: 'x'.repeat(201) }))).status, 400)
+    assert.equal((await guest('/api/orders', { method: 'POST', body: 'x'.repeat(20_000) })).status, 413)
+    assert.equal((await guest('/api/orders', { method: 'POST', body: '{not json' })).status, 400)
+  })
+
+  test('out of stock and removed dishes cannot be ordered', async () => {
+    const boss = await staffClient('boss')
+    const green = dish('Green Tea').id
+    assert.equal((await boss(`/api/staff/dishes/${green}`, { method: 'PATCH', body: { inStock: false } })).status, 204)
+    const res = await client()('/api/orders', order([{ dishId: green, qty: 1 }]))
+    assert.equal(res.status, 409)
+    assert.match(res.data.error, /out of stock/)
+
+    assert.equal((await boss(`/api/staff/dishes/${green}`, { method: 'PATCH', body: { inStock: true, removed: true } })).status, 204)
+    assert.equal((await client()('/api/orders', order([{ dishId: green, qty: 1 }]))).status, 409)
+    const publicNames = (await client()('/api/menu')).data.flatMap(s => s.dishes.map(d => d.name))
+    assert.ok(!publicNames.includes('Green Tea'))
+  })
+
+  test('limits unpaid orders per phone', async () => {
+    const guest = client()
+    for (let i = 0; i < 3; i++) assert.equal((await guest('/api/orders', order(one('Black Tea')))).status, 201)
+    assert.equal((await guest('/api/orders', order(one('Black Tea')))).status, 429)
+  })
+
+  test('one phone cannot see or cancel another phone\'s order', async () => {
+    const alice = client()
+    const mallory = client()
+    const { data } = await alice('/api/orders', order(one('Black Tea')))
+    await mallory('/api/orders', order(one('Black Tea')))
+    assert.ok(!(await mallory('/api/orders/mine')).data.some(o => o.id === data.id))
+    assert.equal((await mallory(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 404)
+    assert.equal((await mallory(`/api/orders/${data.id}/pay-choice`, { method: 'POST', body: { choice: 'upi' } })).status, 404)
+    assert.equal((await client()(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 404)
+    assert.equal((await alice(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 204)
+  })
+})
+
+describe('cross-site requests', () => {
+  test('changes need the custom header and a matching origin', async () => {
+    const guest = client()
+    assert.equal((await guest('/api/orders', { ...order(one('Black Tea')), csrf: false })).status, 403)
+    assert.equal((await guest('/api/orders', { ...order(one('Black Tea')), headers: { origin: 'https://evil.example' } })).status, 403)
+    assert.equal((await guest('/api/orders', { ...order(one('Black Tea')), headers: { origin: base } })).status, 201)
+  })
+})
+
+describe('staff', () => {
+  test('staff routes need a login', async () => {
+    const stranger = client()
+    for (const path of ['/api/staff/orders', '/api/staff/menu', '/api/staff/report', '/api/staff/events', '/api/staff/me']) {
+      assert.equal((await stranger(path)).status, 401, path)
+    }
+    assert.equal((await stranger('/api/staff/dishes/1', { method: 'PATCH', body: { inStock: false } })).status, 401)
+    const forged = await stranger('/api/staff/orders', { headers: { cookie: 'csc_staff=made-up' } })
+    assert.equal(forged.status, 401)
+  })
+
+  test('the kitchen cannot take payments, change prices or see takings', async () => {
+    const guest = client()
+    const chef = await staffClient('chef')
+    const { data } = await guest('/api/orders', order(one('Black Tea')))
+    assert.equal((await chef(`/api/staff/orders/${data.id}/enable`, { method: 'POST', body: { method: 'cash' } })).status, 403)
+    assert.equal((await chef(`/api/staff/orders/${data.id}/cancel`, { method: 'POST' })).status, 403)
+    assert.equal((await chef(`/api/staff/dishes/${dish('Black Tea').id}`, { method: 'PATCH', body: { price: 1 } })).status, 403)
+    assert.equal((await chef('/api/staff/dishes', { method: 'POST', body: { sectionId: 1, name: 'x' } })).status, 403)
+    assert.equal((await chef('/api/staff/report')).status, 403)
+  })
+
+  test('full flow: order, payment confirmed, ready, collected', async () => {
+    const guest = client()
+    const boss = await staffClient('boss')
+    const chef = await staffClient('chef')
+    const { data } = await guest('/api/orders', order(one('Black Tea'), { note: 'less sugar' }))
+    const status = async () => (await guest('/api/orders/mine')).data.find(o => o.id === data.id).status
+    const move = (who, action, body) => who(`/api/staff/orders/${data.id}/${action}`, { method: 'POST', body })
+
+    assert.equal((await move(chef, 'ready')).status, 409, 'cannot cook an unpaid order')
+    assert.equal((await move(boss, 'enable', { method: 'free' })).status, 400)
+    assert.equal((await move(boss, 'enable', { method: 'upi' })).status, 204)
+    assert.equal(await status(), 'cooking')
+    assert.equal((await move(boss, 'enable', { method: 'upi' })).status, 409, 'cannot be paid twice')
+    assert.equal((await guest(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 409)
+    assert.equal((await move(chef, 'ready')).status, 204)
+    assert.equal(await status(), 'ready')
+    assert.equal((await move(chef, 'collected')).status, 204)
+    assert.equal(await status(), 'collected')
+
+    const actions = db.prepare(`SELECT who, action FROM audit WHERE detail LIKE ?`).all(`%${data.id}%`)
+    assert.deepEqual(actions.map(a => `${a.who}:${a.action}`), ['boss:order.enable', 'chef:order.ready', 'chef:order.collected'])
+    assert.ok((await boss('/api/staff/report')).data.totals.orders >= 1)
+  })
+
+  test('tokens go up by one and unpaid orders expire but can still be confirmed', async () => {
+    const guest = client()
+    const boss = await staffClient('boss')
+    const a = (await guest('/api/orders', order(one('Black Tea')))).data.id
+    const b = (await guest('/api/orders', order(one('Black Tea')))).data.id
+    const token = id => db.prepare('SELECT token FROM orders WHERE id = ?').get(id).token
+    assert.equal(token(b), token(a) + 1)
+
+    db.prepare('UPDATE orders SET created_at = ? WHERE id = ?').run(Date.now() - 16 * 60_000, a)
+    const mine = (await guest('/api/orders/mine')).data
+    assert.equal(mine.find(o => o.id === a).status, 'expired')
+    assert.equal(mine.find(o => o.id === a).upi, null)
+    assert.equal((await boss(`/api/staff/orders/${a}/enable`, { method: 'POST', body: { method: 'cash' } })).status, 204)
+  })
+
+  test('logout ends the session', async () => {
+    const boss = await staffClient('boss')
+    assert.equal((await boss('/api/staff/me')).status, 200)
+    assert.equal((await boss('/api/staff/logout', { method: 'POST' })).status, 204)
+    assert.equal((await boss('/api/staff/me')).status, 401)
+  })
+
+  test('two-step login: needs a correct code, and a code works once', async () => {
+    const login = code => client()('/api/staff/login', { method: 'POST', body: { username: 'secure-boss', password, code } })
+    assert.equal((await login()).status, 401)
+    const good = totpCode(secret, totpStep())
+    assert.equal((await login(good)).status, 200)
+    assert.equal((await login(good)).status, 401)
+  })
+
+  test('repeated wrong passwords lock the login', async () => {
+    const attacker = client()
+    const attempt = pw => attacker('/api/staff/login', { method: 'POST', body: { username: 'target', password: pw } })
+    for (let i = 0; i < 5; i++) assert.equal((await attempt('wrong-password')).status, 401)
+    assert.equal((await attempt(password)).status, 429)
+  })
+})
+
+describe('users', () => {
+  const create = (who, body) => who('/api/staff/users', { method: 'POST', body })
+
+  test('only the owner can see or change users', async () => {
+    for (const name of ['boss', 'chef']) {
+      const who = await staffClient(name)
+      assert.equal((await who('/api/staff/users')).status, 403, name)
+      assert.equal((await create(who, { username: 'sneaky', password, role: 'manager' })).status, 403)
+      assert.equal((await who('/api/staff/users/1', { method: 'DELETE' })).status, 403)
+    }
+    assert.equal((await client()('/api/staff/users')).status, 401)
+  })
+
+  test('the owner adds, resets and removes staff', async () => {
+    const owner = await staffClient('super')
+    assert.equal((await create(owner, { username: 'newcook', password: 'short', role: 'kitchen' })).status, 400)
+    assert.equal((await create(owner, { username: 'newboss', password, role: 'owner' })).status, 400)
+    const made = await create(owner, { username: 'newcook', password, role: 'kitchen' })
+    assert.equal(made.status, 201, made.text)
+    assert.equal((await create(owner, { username: 'NEWCOOK', password, role: 'kitchen' })).status, 409)
+
+    const list = await owner('/api/staff/users')
+    assert.ok(!list.text.includes('pass'), 'no password data is sent out')
+
+    const cook = await staffClient('newcook')
+    assert.equal((await owner(`/api/staff/users/${made.data.id}/password`, { method: 'POST', body: { password: 'another-long-one' } })).status, 204)
+    assert.equal((await cook('/api/staff/me')).status, 401, 'a new password ends the old session')
+
+    const again = client()
+    assert.equal((await again('/api/staff/login', { method: 'POST', body: { username: 'newcook', password: 'another-long-one' } })).status, 200)
+    assert.equal((await owner(`/api/staff/users/${made.data.id}`, { method: 'DELETE' })).status, 204)
+    assert.equal((await again('/api/staff/me')).status, 401, 'removal ends the session')
+  })
+
+  test('the owner can do manager work, and cannot be removed', async () => {
+    const owner = await staffClient('super')
+    assert.equal((await owner('/api/staff/report')).status, 200)
+    const self = (await owner('/api/staff/users')).data.find(u => u.username === 'super')
+    assert.equal((await owner(`/api/staff/users/${self.id}`, { method: 'DELETE' })).status, 403)
+  })
+})
+
+test('an older database is upgraded to allow the owner role', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pos-'))
+  const path = join(dir, 'old.db')
+  const old = new DatabaseSync(path)
+  old.exec(`CREATE TABLE staff (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pass_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('manager','kitchen')), totp_secret TEXT, totp_last_step INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO staff (username, pass_hash, role) VALUES ('kept', 'x:y', 'manager');`)
+  old.close()
+  const upgraded = openDb(path)
+  upgraded.prepare(`INSERT INTO staff (username, pass_hash, role) VALUES ('top', 'x:y', 'owner')`).run()
+  assert.equal(upgraded.prepare('SELECT COUNT(*) AS n FROM staff').get().n, 2)
+  upgraded.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('passwords', () => {
+  const login = (who, username, pw) => who('/api/staff/login', { method: 'POST', body: { username, password: pw } })
+  const post = (who, path, body) => who(path, { method: 'POST', body })
+  const stored = name => db.prepare('SELECT pass_hash FROM staff WHERE username = ?').get(name).pass_hash
+
+  test('are stored as salted scrypt hashes, never as text', async () => {
+    const [a, b] = [await hashPassword(password), await hashPassword(password)]
+    assert.match(a, /^scrypt\$32768\$8\$3\$/)
+    assert.notEqual(a, b, 'the same password hashes differently each time')
+    assert.ok(!a.includes(password))
+    assert.equal(await verifyPassword(password, a), true)
+    assert.equal(await verifyPassword('wrong-password', a), false)
+  })
+
+  test('an older hash still works and is upgraded at login', async () => {
+    const salt = randomBytes(16)
+    const key = scryptSync(password, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
+    db.prepare('INSERT INTO staff (username, pass_hash, role) VALUES (?, ?, ?)')
+      .run('oldtimer', `${salt.toString('base64')}:${key.toString('base64')}`, 'kitchen')
+    assert.equal((await login(client(), 'oldtimer', password)).status, 200)
+    assert.match(stored('oldtimer'), /^scrypt\$32768\$8\$3\$/)
+    assert.equal((await login(client(), 'oldtimer', password)).status, 200)
+  })
+
+  test('a temporary password must be changed before anything else', async () => {
+    const owner = await staffClient('super')
+    assert.equal((await post(owner, '/api/staff/users', { username: 'temp-cook', password, role: 'kitchen' })).status, 201)
+    const cook = client()
+    assert.equal((await login(cook, 'temp-cook', password)).data.mustChange, true)
+    assert.equal((await cook('/api/staff/orders')).status, 403)
+    assert.equal((await post(cook, '/api/staff/password', { current: 'not-it-at-all', next: 'my-own-password' })).status, 400)
+    assert.equal((await post(cook, '/api/staff/password', { current: password, next: 'short' })).status, 400)
+    assert.equal((await post(cook, '/api/staff/password', { current: password, next: password })).status, 400)
+    assert.equal((await post(cook, '/api/staff/password', { current: password, next: 'my-own-password' })).status, 204)
+    assert.equal((await cook('/api/staff/orders')).status, 200)
+  })
+
+  test('changing a password logs out other devices', async () => {
+    db.prepare('INSERT INTO staff (username, pass_hash, role) VALUES (?, ?, ?)').run('two-devices', await hashPassword(password), 'kitchen')
+    const phone = await staffClient('two-devices')
+    const tablet = await staffClient('two-devices')
+    assert.equal((await post(phone, '/api/staff/password', { current: password, next: 'a-brand-new-one' })).status, 204)
+    assert.equal((await phone('/api/staff/me')).status, 200)
+    assert.equal((await tablet('/api/staff/me')).status, 401)
+  })
+
+  test('the owner recovers with a one-use code', async () => {
+    db.prepare('INSERT INTO staff (username, pass_hash, role, totp_secret) VALUES (?, ?, ?, ?)').run('forgetful', await hashPassword(password), 'owner', null)
+    const owner = await staffClient('forgetful')
+    assert.equal((await post(owner, '/api/staff/recovery-codes', { current: 'wrong-one-here' })).status, 400)
+    const made = await post(owner, '/api/staff/recovery-codes', { current: password })
+    assert.equal(made.data.codes.length, 6)
+    const code = made.data.codes[0]
+    const saved = JSON.stringify(db.prepare('SELECT * FROM recovery_codes').all())
+    assert.ok(!saved.includes(code) && !saved.includes(code.replaceAll('-', '')), 'codes are stored hashed')
+
+    const recover = body => post(client(), '/api/staff/recover', { username: 'forgetful', password: 'recovered-password', ...body })
+    assert.equal((await recover({ code: 'AAAA-BBBB-CCCC-DDDD' })).status, 401)
+    assert.equal((await recover({ code, username: 'boss' })).status, 401, 'a code works only for its own account')
+    assert.equal((await recover({ code: code.toLowerCase() })).status, 204)
+    assert.equal((await owner('/api/staff/me')).status, 401, 'old sessions end')
+    assert.equal((await recover({ code })).status, 401, 'a code cannot be used twice')
+    assert.equal((await login(client(), 'forgetful', password)).status, 401)
+    assert.equal((await login(client(), 'forgetful', 'recovered-password')).status, 200)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM recovery_codes').get().n, 5)
+  })
+
+  test('only the owner gets recovery codes, and guessing is locked out', async () => {
+    const boss = await staffClient('boss')
+    assert.equal((await post(boss, '/api/staff/recovery-codes', { current: password })).status, 403)
+    const guess = () => post(client(), '/api/staff/recover', { username: 'guessed', code: 'AAAA-BBBB-CCCC-DDDD', password: 'whatever-password' })
+    for (let i = 0; i < 5; i++) assert.equal((await guess()).status, 401)
+    assert.equal((await guess()).status, 429)
+  })
+})
+
+describe('push alerts', () => {
+  const browserKeys = () => {
+    const ecdh = createECDH('prime256v1')
+    ecdh.generateKeys()
+    return { p256dh: ecdh.getPublicKey('base64url'), auth: randomBytes(16).toString('base64url') }
+  }
+  const subscription = (endpoint = 'https://fcm.googleapis.com/fcm/send/abc123') => ({ endpoint, keys: browserKeys() })
+  const count = id => db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE order_id = ?').get(id).n
+  const notify = (who, id, sub) => who(`/api/orders/${id}/notify`, { method: 'POST', body: { subscription: sub } })
+
+  test('only the public key is given out', async () => {
+    const res = await client()('/api/push/key')
+    const saved = JSON.parse(db.prepare("SELECT value FROM settings WHERE key = 'vapid'").get().value)
+    assert.equal(res.data.key, saved.publicKey)
+    assert.ok(!res.text.includes(saved.privateKey))
+  })
+
+  test('only real push services are accepted, and only for your own order', async () => {
+    const guest = client()
+    const { data } = await guest('/api/orders', order(one('Black Tea')))
+    const bad = [
+      'http://fcm.googleapis.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://evil.example/x',
+      'https://fcm.googleapis.com.evil.example/x', 'https://evilpush.apple.com.example/x',
+      'https://fcm.googleapis.com:8443/x', 'https://user@fcm.googleapis.com/x', 'not a url',
+    ]
+    for (const endpoint of bad) assert.equal((await notify(guest, data.id, subscription(endpoint))).status, 400, endpoint)
+    assert.equal((await notify(guest, data.id, { endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'a', auth: 'b' } })).status, 400)
+    assert.equal((await notify(client(), data.id, subscription())).status, 404)
+    for (const endpoint of ['https://web.push.apple.com/abc', 'https://updates.push.services.mozilla.com/wpush/v2/abc', 'https://wns2-par02p.notify.windows.com/w/?token=abc']) {
+      assert.equal((await notify(guest, data.id, subscription(endpoint))).status, 204, endpoint)
+    }
+    assert.equal((await notify(guest, data.id, subscription())).status, 409, 'at most 3 devices')
+    assert.equal(count(data.id), 3)
+    assert.equal((await guest(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 204)
+    assert.equal(count(data.id), 0, 'addresses are deleted with the order')
+  })
+
+  test('one alert is sent when the order is marked ready', async () => {
+    const guest = client()
+    const boss = await staffClient('boss')
+    const { data } = await guest('/api/orders', order(one('Black Tea')))
+    const sub = subscription()
+    assert.equal((await notify(guest, data.id, sub)).status, 204)
+    assert.equal((await guest('/api/orders/mine')).data[0].alertOn, true)
+
+    pushed.length = 0
+    const move = (action, body) => boss(`/api/staff/orders/${data.id}/${action}`, { method: 'POST', body })
+    await move('enable', { method: 'cash' })
+    assert.equal(pushed.length, 0)
+    await move('ready')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(pushed.length, 1)
+    assert.match(pushed[0].payload, /Token \d+ is ready/)
+    assert.equal(pushed[0].subscription.endpoint, sub.endpoint)
+    assert.equal(count(data.id), 0, 'the address is forgotten after use')
+    assert.equal((await notify(guest, data.id, sub)).status, 409)
+
+    // The real library can build the encrypted, signed request from what we hand it.
+    const request = generateRequestDetails(pushed[0].subscription, pushed[0].payload, pushed[0].options)
+    assert.match(request.headers.Authorization, /^vapid /)
+    assert.equal(request.headers['Content-Encoding'], 'aes128gcm')
+    assert.ok(!request.body.includes('ready'), 'the message is encrypted')
+  })
+})
+
+const at = text => Date.parse(text + '+05:30')
+const HOURS = { closed: false, open: '11:00', close: '22:30' }
+
+describe('opening hours', () => {
+  const week = change => Array.from({ length: 7 }, (_, i) => ({ ...HOURS, ...(change[i] || {}) }))
+  const fresh = hours => {
+    const own = openDb(':memory:')
+    if (hours) writeSetting(own, 'schedule', { hours, stockReset: { enabled: true, time: '06:00' } })
+    return own
+  }
+
+  test('ordering follows the hours', () => {
+    const own = fresh() // defaults: 11:00 to 22:30
+    assert.equal(orderingStatus(own, at('2026-12-14T10:59:00')).open, false)
+    assert.match(orderingStatus(own, at('2026-12-14T10:59:00')).message, /today at 11:00 AM/)
+    assert.equal(orderingStatus(own, at('2026-12-14T11:00:00')).open, true)
+    assert.equal(orderingStatus(own, at('2026-12-14T22:29:00')).open, true)
+    assert.equal(orderingStatus(own, at('2026-12-14T22:30:00')).open, false)
+    assert.match(orderingStatus(own, at('2026-12-14T22:30:00')).message, /tomorrow at 11:00 AM/)
+  })
+
+  test('closed days and hours past midnight', () => {
+    // 14 December 2026 is a Monday. Monday runs 17:00 to 01:00; Tuesday is closed.
+    const own = fresh(week({ 0: { open: '17:00', close: '01:00' }, 1: { closed: true } }))
+    assert.equal(orderingStatus(own, at('2026-12-15T00:30:00')).open, true)
+    assert.equal(orderingStatus(own, at('2026-12-15T12:00:00')).open, false)
+    assert.match(orderingStatus(own, at('2026-12-15T12:00:00')).message, /tomorrow/)
+  })
+
+  test('only owner and manager can change hours; a pause stops orders', async () => {
+    const chef = await staffClient('chef')
+    const boss = await staffClient('boss')
+    assert.equal((await chef('/api/staff/schedule')).status, 403)
+    assert.equal((await chef('/api/staff/schedule/override', { method: 'POST', body: { mode: 'paused' } })).status, 403)
+    assert.equal((await client()('/api/staff/schedule')).status, 401)
+    assert.equal((await boss('/api/staff/schedule', { method: 'PUT', body: { hours: week({ 0: { open: '25:00' } }), stockReset: { enabled: true, time: '06:00' } } })).status, 400)
+
+    assert.equal((await boss('/api/staff/schedule/override', { method: 'POST', body: { mode: 'paused' } })).status, 204)
+    const res = await client()('/api/orders', order(one('Black Tea')))
+    assert.equal(res.status, 409)
+    assert.match(res.data.error, /paused/)
+    assert.equal((await client()('/api/config')).data.ordering.open, false)
+    assert.equal((await boss('/api/staff/schedule/override', { method: 'POST', body: { mode: 'auto' } })).status, 204)
+    assert.equal((await client()('/api/orders', order(one('Black Tea')))).status, 201)
+  })
+})
+
+describe('morning stock reset', () => {
+  test('runs once a day and leaves removed dishes alone', () => {
+    const own = openDb(':memory:')
+    const stock = () => own.prepare('SELECT in_stock FROM dishes WHERE id IN (1, 2) ORDER BY id').all().map(d => d.in_stock)
+    const soldOut = () => own.exec('UPDATE dishes SET in_stock = 0 WHERE id IN (1, 2); UPDATE dishes SET removed = 1 WHERE id = 2')
+    assert.equal(resetStock(own, at('2026-12-14T07:00:00')), 0) // first start changes nothing
+    soldOut()
+    assert.equal(resetStock(own, at('2026-12-14T23:00:00')), 0, 'already ran today')
+    assert.equal(resetStock(own, at('2026-12-15T05:59:00')), 0, 'too early')
+    assert.equal(resetStock(own, at('2026-12-15T06:00:00')), 1)
+    assert.deepEqual(stock(), [1, 0])
+    soldOut()
+    assert.equal(resetStock(own, at('2026-12-15T09:00:00')), 0)
+    writeSetting(own, 'schedule', { hours: Array(7).fill(HOURS), stockReset: { enabled: false, time: '06:00' } })
+    assert.equal(resetStock(own, at('2026-12-16T09:00:00')), 0, 'switched off')
+  })
+})
+
+describe('reports', () => {
+  const sheets = buffer => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(buffer))).map(([k, v]) => [k, strFromU8(v)]))
+
+  test('week, two weeks and month cover the right days', () => {
+    assert.deepEqual(periodRange('week', '2026-12-16'), ['2026-12-14', '2026-12-20'])
+    assert.deepEqual(periodRange('2weeks', '2026-12-16'), ['2026-12-03', '2026-12-16'])
+    assert.deepEqual(periodRange('month', '2027-02-10'), ['2027-02-01', '2027-02-28'])
+    assert.throws(() => periodRange('month', '2027-13-01'))
+  })
+
+  test('a download is a real spreadsheet, for owner and manager only', async () => {
+    const day = db.prepare('SELECT day FROM orders LIMIT 1').get().day
+    const path = `/api/staff/reports/download?period=day&date=${day}`
+    assert.equal((await client()(path)).status, 401)
+    assert.equal((await (await staffClient('chef'))(path)).status, 403)
+    const login = await fetch(base + '/api/staff/login', { method: 'POST', headers: { 'x-csc': '1', 'content-type': 'application/json' }, body: JSON.stringify({ username: 'boss', password }) })
+    const res = await fetch(base + path, { headers: { cookie: login.headers.getSetCookie()[0].split(';')[0] } })
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get('content-disposition'), new RegExp(`attachment; filename="report-day-${day}\\.xlsx"`))
+    const files = sheets(await res.arrayBuffer())
+    assert.match(files['xl/workbook.xml'], /Summary.*By day.*Dishes.*Orders/)
+    assert.match(files['xl/worksheets/sheet3.xml'], /Black Tea/)
+  })
+
+  test('are saved by themselves after closing, and names cannot reach other files', async () => {
+    const own = openDb(':memory:')
+    const dir = mkdtempSync(join(tmpdir(), 'pos-auto-'))
+    const add = own.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, paid_method, paid_at, paid_by, guest_hash, created_at, updated_at)
+                             VALUES (?, ?, 1, 'collected', 5000, 0, 5000, 'cash', ?, 'x', 'g', ?, ?)`)
+    const sunday = '2027-01-31' // also the last day of its month
+    add.run('11111111-1111-1111-1111-111111111111', sunday, 1, at(sunday + 'T12:00:00'), 1)
+    writeSetting(own, 'report_final', '2027-01-30')
+    writeDueReports(own, dir, at(sunday + 'T22:45:00'))
+    assert.deepEqual(readdirSync(dir), [], 'still within half an hour of closing')
+    writeDueReports(own, dir, at(sunday + 'T23:00:00'))
+    assert.deepEqual(readdirSync(dir).sort(), [
+      'report-2weeks-2027-01-18_to_2027-01-31.xlsx',
+      'report-day-2027-01-31.xlsx',
+      'report-month-2027-01-01_to_2027-01-31.xlsx',
+      'report-week-2027-01-25_to_2027-01-31.xlsx',
+    ])
+    rmSync(dir, { recursive: true, force: true })
+
+    const boss = await staffClient('boss')
+    assert.equal((await boss('/api/staff/reports/files')).status, 200)
+    for (const name of ['..%2F..%2Fpackage.json', 'report-day-2027-01-31.xlsx', 'package.json']) {
+      assert.equal((await boss(`/api/staff/reports/files/${name}`)).status, 404, name)
+    }
+  })
+})

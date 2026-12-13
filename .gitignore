@@ -1,0 +1,9 @@
+node_modules/
+client/dist/
+data/
+backups/
+.env
+*.log
+
+# Local editor and tool settings
+.claude/
