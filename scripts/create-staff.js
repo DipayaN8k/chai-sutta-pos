@@ -1,6 +1,6 @@
 // Creates a staff login, or resets its password. Use it for the owner (superuser);
 // the owner then adds managers and kitchen staff on the Users screen.
-// Usage: npm run staff -- <username> <owner|manager|kitchen> [--2fa]
+// Usage: npm run staff -- <username> <owner|manager|cashier|kitchen> [--2fa]
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 import QRCode from 'qrcode'
@@ -8,11 +8,12 @@ import { loadConfig } from '../server/config.js'
 import { audit, openDb } from '../server/db.js'
 import { hashPassword, matchTotp, newTotpSecret } from '../server/security.js'
 import { MIN_PASSWORD, USERNAME } from '../server/users.js'
+import { ROLES } from '../server/roles.js'
 
 const [username, role] = process.argv.slice(2).filter(a => !a.startsWith('--'))
 const twoStep = process.argv.includes('--2fa')
-if (!username || !['owner', 'manager', 'kitchen'].includes(role) || !USERNAME.test(username)) {
-  console.error('Usage: npm run staff -- <username> <owner|manager|kitchen> [--2fa]')
+if (!username || !ROLES.includes(role) || !USERNAME.test(username)) {
+  console.error('Usage: npm run staff -- <username> <owner|manager|cashier|kitchen> [--2fa]')
   process.exit(1)
 }
 

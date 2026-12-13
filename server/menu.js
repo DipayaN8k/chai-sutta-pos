@@ -1,5 +1,6 @@
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
+import { MANAGERS } from './roles.js'
 
 const MAX_PRICE_RUPEES = 100_000
 
@@ -33,12 +34,13 @@ function toPaise(rupees) {
   return Math.round(rupees * 100)
 }
 
-/** Kitchen staff may only switch stock on and off. The owner and managers may also change price and remove. */
+/** Stock, price and removal are for the owner and managers. */
 export function updateDish(db, staff, dishId, changes) {
-  const allowed = staff.role === 'kitchen' ? ['inStock'] : ['inStock', 'removed', 'price']
+  if (!MANAGERS.includes(staff.role)) fail(403, 'Your login cannot change the menu')
+  const allowed = ['inStock', 'removed', 'price']
   const keys = Object.keys(changes || {})
   if (keys.length === 0) fail(400, 'Nothing to change')
-  if (keys.some(k => !allowed.includes(k))) fail(403, 'Your login cannot make this change')
+  if (keys.some(k => !allowed.includes(k))) fail(400, 'Unknown change')
 
   return tx(db, () => {
     const dish = db.prepare('SELECT id, name FROM dishes WHERE id = ?').get(dishId)

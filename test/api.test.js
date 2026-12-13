@@ -11,7 +11,7 @@ import { hashPassword, newTotpSecret, totpCode, totpStep, verifyPassword } from 
 import { createECDH, randomBytes, scryptSync } from 'node:crypto'
 import { generateRequestDetails } from 'web-push'
 import { strFromU8, unzipSync } from 'fflate'
-import { periodRange, writeDueReports } from '../server/reports.js'
+import { periodRange, salesStats, writeDueReports } from '../server/reports.js'
 import { orderingStatus, resetStock, writeSetting } from '../server/schedule.js'
 
 const password = 'correct-horse-battery'
@@ -75,6 +75,7 @@ before(async () => {
   const add = db.prepare('INSERT INTO staff (username, pass_hash, role, totp_secret) VALUES (?, ?, ?, ?)')
   add.run('boss', hash, 'manager', null)
   add.run('chef', hash, 'kitchen', null)
+  add.run('till', hash, 'cashier', null)
   add.run('secure-boss', hash, 'manager', secret)
   add.run('target', hash, 'manager', null)
   add.run('super', hash, 'owner', null)
@@ -243,11 +244,12 @@ describe('staff', () => {
     assert.equal((await guest(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 409)
     assert.equal((await move(chef, 'ready')).status, 204)
     assert.equal(await status(), 'ready')
-    assert.equal((await move(chef, 'collected')).status, 204)
+    assert.equal((await move(chef, 'collected')).status, 403, 'handing over is the cashier\'s job')
+    assert.equal((await move(await staffClient('till'), 'collected')).status, 204)
     assert.equal(await status(), 'collected')
 
     const actions = db.prepare(`SELECT who, action FROM audit WHERE detail LIKE ?`).all(`%${data.id}%`)
-    assert.deepEqual(actions.map(a => `${a.who}:${a.action}`), ['boss:order.enable', 'chef:order.ready', 'chef:order.collected'])
+    assert.deepEqual(actions.map(a => `${a.who}:${a.action}`), ['boss:order.enable', 'chef:order.ready', 'till:order.collected'])
     assert.ok((await boss('/api/staff/report')).data.totals.orders >= 1)
   })
 
@@ -601,4 +603,101 @@ describe('reports', () => {
       assert.equal((await boss(`/api/staff/reports/files/${name}`)).status, 404, name)
     }
   })
+})
+
+describe('roles', () => {
+  const act = (who, id, action, body) => who(`/api/staff/orders/${id}/${action}`, { method: 'POST', body })
+  const find = async (who, id) => (await who('/api/staff/orders')).data.find(o => o.id === id)
+
+  test('cashier takes payment and hands over; kitchen only cooks', async () => {
+    const guest = client()
+    const till = await staffClient('till')
+    const chef = await staffClient('chef')
+    const { data } = await guest('/api/orders', order(one('Black Tea'), { note: 'no sugar' }))
+
+    assert.equal((await find(chef, data.id)), undefined, 'the kitchen does not see unpaid orders')
+    assert.equal((await act(chef, data.id, 'enable', { method: 'cash' })).status, 403)
+    assert.equal((await act(till, data.id, 'enable', { method: 'cash' })).status, 204)
+
+    const ticket = await find(chef, data.id)
+    assert.equal(ticket.note, 'no sugar')
+    for (const hidden of ['totalPaise', 'payChoice', 'subtotalPaise', 'upi']) assert.ok(!(hidden in ticket), hidden)
+    assert.ok(!('unitPaise' in ticket.items[0]))
+
+    assert.equal((await find(till, data.id)).status, 'cooking', 'the cashier follows the status')
+    assert.equal((await act(till, data.id, 'ready')).status, 403)
+    assert.equal((await act(till, data.id, 'cancel')).status, 403, 'a paid order needs a manager')
+    assert.equal((await act(chef, data.id, 'ready')).status, 204)
+    assert.equal((await find(chef, data.id)), undefined, 'a finished order leaves the kitchen screen')
+    assert.equal((await act(chef, data.id, 'collected')).status, 403)
+    assert.equal((await act(till, data.id, 'collected')).status, 204)
+  })
+
+  test('cashier can cancel an unpaid order', async () => {
+    const till = await staffClient('till')
+    const { data } = await client()('/api/orders', order(one('Black Tea')))
+    assert.equal((await act(till, data.id, 'cancel')).status, 204)
+  })
+
+  test('only owner and manager touch the menu, hours and sales figures', async () => {
+    const tea = dish('Black Tea').id
+    for (const name of ['till', 'chef']) {
+      const who = await staffClient(name)
+      for (const path of ['/api/staff/menu', '/api/staff/schedule', '/api/staff/report', '/api/staff/reports/files', '/api/staff/stats?period=week&date=2026-12-13']) {
+        assert.equal((await who(path)).status, 403, `${name} ${path}`)
+      }
+      assert.equal((await who(`/api/staff/dishes/${tea}`, { method: 'PATCH', body: { inStock: false } })).status, 403, name)
+      assert.equal((await who('/api/staff/dishes', { method: 'POST', body: { sectionId: 1, name: 'x' } })).status, 403, name)
+      assert.equal((await who('/api/staff/users')).status, 403, name)
+    }
+    for (const name of ['boss', 'super']) {
+      const who = await staffClient(name)
+      assert.equal((await who('/api/staff/menu')).status, 200, name)
+      assert.equal((await who('/api/staff/stats?period=week&date=2026-12-13')).status, 200, name)
+    }
+  })
+
+  test('the owner can create a cashier', async () => {
+    const owner = await staffClient('super')
+    assert.equal((await owner('/api/staff/users', { method: 'POST', body: { username: 'new-till', password, role: 'cashier' } })).status, 201)
+  })
+})
+
+describe('sales figures', () => {
+  test('cover the period and compare with the one before', () => {
+    const own = openDb(':memory:')
+    const add = own.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, paid_method, paid_at, paid_by, guest_hash, created_at, updated_at)
+                             VALUES (?, ?, ?, ?, 0, 0, ?, 'upi', 1, 'x', 'g', ?, 1)`)
+    // Monday 14 December 2026 and the two days after; the week before for comparison.
+    add.run('a', '2026-12-14', 1, 'collected', 10000, at('2026-12-14T13:15:00'))
+    add.run('b', '2026-12-16', 1, 'ready', 5000, at('2026-12-16T13:45:00'))
+    add.run('c', '2026-12-16', 2, 'cancelled', 7000, at('2026-12-16T18:00:00'))
+    add.run('d', '2026-12-07', 1, 'collected', 6000, at('2026-12-07T12:00:00'))
+    add.run('e', '2026-12-12', 1, 'collected', 9000, at('2026-12-12T12:00:00'))
+    const week = salesStats(own, 'week', '2026-12-16', at('2026-12-16T20:00:00'))
+    assert.deepEqual([week.from, week.to, week.orders, week.totalPaise], ['2026-12-14', '2026-12-20', 2, 15000])
+    assert.equal(week.days.length, 7)
+    assert.deepEqual(week.hours, [{ hour: 13, orders: 2, totalPaise: 15000 }])
+    assert.equal(week.refunds.totalPaise, 7000)
+    // Three days in, so only Monday to Wednesday of last week are compared.
+    assert.deepEqual([week.previous.from, week.previous.to, week.previous.totalPaise], ['2026-12-07', '2026-12-09', 6000])
+    assert.equal(salesStats(own, 'month', '2026-12-16', at('2027-01-05T10:00:00')).totalPaise, 30000)
+    assert.equal(salesStats(own, '2weeks', '2026-12-16').days.length, 14)
+  })
+})
+
+test('a database without the cashier role is upgraded and keeps its users', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pos-'))
+  const path = join(dir, 'old.db')
+  const old = new DatabaseSync(path)
+  old.exec(`CREATE TABLE staff (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pass_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('owner','manager','kitchen')), totp_secret TEXT, totp_last_step INTEGER NOT NULL DEFAULT 0,
+            must_change INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO staff (username, pass_hash, role, must_change) VALUES ('temp', 'x:y', 'kitchen', 1);`)
+  old.close()
+  const upgraded = openDb(path)
+  upgraded.prepare(`INSERT INTO staff (username, pass_hash, role) VALUES ('till', 'x:y', 'cashier')`).run()
+  assert.equal(upgraded.prepare("SELECT must_change FROM staff WHERE username = 'temp'").get().must_change, 1)
+  upgraded.close()
+  rmSync(dir, { recursive: true, force: true })
 })

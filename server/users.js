@@ -5,6 +5,7 @@
 //   server with scripts/create-staff.js.
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
+import { STAFF_ROLES } from './roles.js'
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from './security.js'
 
 export const RECOVERY_CODES = 6
@@ -20,7 +21,7 @@ function checkPassword(password) {
 
 export function listUsers(db) {
   return db.prepare(`SELECT id, username, role FROM staff
-                     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, username`).all()
+                     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'cashier' THEN 2 ELSE 3 END, username`).all()
 }
 
 export async function createUser(db, owner, body) {
@@ -28,7 +29,7 @@ export async function createUser(db, owner, body) {
   if (typeof username !== 'string' || !USERNAME.test(username)) {
     fail(400, 'Usernames are 3 to 30 letters, numbers, dots, dashes or underscores')
   }
-  if (!['manager', 'kitchen'].includes(role)) fail(400, 'Choose manager or kitchen')
+  if (!STAFF_ROLES.includes(role)) fail(400, 'Choose manager, cashier or kitchen')
   checkPassword(password)
   const hash = await hashPassword(password)
   return tx(db, () => {

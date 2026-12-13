@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS staff (
   id INTEGER PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   pass_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner','manager','kitchen')),
+  role TEXT NOT NULL CHECK (role IN ('owner','manager','cashier','kitchen')),
   totp_secret TEXT,
   totp_last_step INTEGER NOT NULL DEFAULT 0,
   must_change INTEGER NOT NULL DEFAULT 0
@@ -102,26 +102,26 @@ export function openDb(path) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;')
   db.exec(SCHEMA)
-  allowOwnerRole(db)
   if (!db.prepare('PRAGMA table_info(staff)').all().some(c => c.name === 'must_change')) {
     db.exec('ALTER TABLE staff ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0')
   }
+  allowNewRoles(db)
   if (db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n === 0) seedMenu(db)
   return db
 }
 
 /**
- * Databases made before the "owner" role existed refuse it. SQLite cannot change
- * a CHECK rule, so the staff table is rebuilt. Everyone has to log in again.
+ * Databases made before a role existed refuse it. SQLite cannot change a CHECK rule,
+ * so the staff table is rebuilt. Everyone has to log in again.
  */
-function allowOwnerRole(db) {
+function allowNewRoles(db) {
   const { sql } = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'staff'`).get()
-  if (sql.includes("'owner'")) return
+  if (sql.includes("'cashier'")) return
   const table = SCHEMA.match(/CREATE TABLE IF NOT EXISTS staff \([\s\S]*?\n\);/)[0]
   db.exec('PRAGMA foreign_keys = OFF')
   tx(db, () => {
     db.exec(table.replace('IF NOT EXISTS staff', 'staff_new'))
-    const columns = 'id, username, pass_hash, role, totp_secret, totp_last_step'
+    const columns = 'id, username, pass_hash, role, totp_secret, totp_last_step, must_change'
     db.exec(`INSERT INTO staff_new (${columns}) SELECT ${columns} FROM staff`)
     db.exec('DROP TABLE staff; ALTER TABLE staff_new RENAME TO staff; DELETE FROM sessions;')
   })

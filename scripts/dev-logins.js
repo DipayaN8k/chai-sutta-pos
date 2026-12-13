@@ -1,4 +1,4 @@
-// TESTING ONLY. Creates owner, manager and kitchen logins with random passwords
+// TESTING ONLY. Creates owner, manager, cashier and kitchen logins with random passwords
 // and writes them to data/dev-logins.txt. Refuses to run in production.
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { loadConfig } from '../server/config.js'
@@ -13,7 +13,7 @@ if (config.production) {
 
 const db = openDb(config.dbPath)
 const added = []
-for (const [username, role] of [['dev-owner', 'owner'], ['dev-manager', 'manager'], ['dev-kitchen', 'kitchen']]) {
+for (const [username, role] of [['dev-owner', 'owner'], ['dev-manager', 'manager'], ['dev-cashier', 'cashier'], ['dev-kitchen', 'kitchen']]) {
   // Logins that already exist keep their password.
   if (db.prepare('SELECT 1 FROM staff WHERE username = ?').get(username)) continue
   const password = randomToken().slice(0, 16)

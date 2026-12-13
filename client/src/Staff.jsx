@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Brand, Confirm, VegMark, useNow } from './ui.jsx'
+import SalesDashboard from './SalesDashboard.jsx'
 
 export default function Staff() {
   const [me, setMe] = useState(undefined)
@@ -182,10 +183,15 @@ function RecoveryCodes() {
 }
 
 function Dashboard({ me, onLogout }) {
-  const manager = me.role !== 'kitchen' // the owner can do everything a manager can
-  const tabs = manager ? ['Payments', 'Kitchen', 'Ready', 'Menu', 'Reports', 'Hours', 'QR'] : ['Kitchen', 'Ready', 'Menu']
+  // The server enforces these; the screen only shows what each role can use.
+  const manager = me.role === 'owner' || me.role === 'manager'
+  const cashier = me.role === 'cashier'
+  const cooks = manager || me.role === 'kitchen'
+  const tabs = manager ? ['Payments', 'Kitchen', 'Ready', 'Menu', 'Dashboard', 'Hours', 'QR']
+    : cashier ? ['Payments', 'Kitchen', 'Ready'] : ['Kitchen']
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
+  const tabName = tab => (cashier && tab === 'Kitchen' ? 'In kitchen' : tab)
   const [tab, setTab] = useState(tabs[0])
   const [orders, setOrders] = useState([])
   const [error, setError] = useState('')
@@ -201,9 +207,10 @@ function Dashboard({ me, onLogout }) {
     try {
       const next = await api('/staff/orders')
       setOrders(next)
-      // Beep for new work: unpaid orders for the manager, orders to cook for the kitchen.
-      const watched = manager ? 'awaiting_payment' : 'cooking'
-      const ids = next.filter(o => o.status === watched).map(o => o.id)
+      // Beep for new work: payments and pickups for the cashier, payments for the manager,
+      // orders to cook for the kitchen.
+      const watched = cashier ? ['awaiting_payment', 'ready'] : manager ? ['awaiting_payment'] : ['cooking']
+      const ids = next.filter(o => watched.includes(o.status)).map(o => `${o.id}:${o.status}`)
       if (seen.current && ids.some(id => !seen.current.has(id))) beep()
       seen.current = new Set(ids)
     } catch (err) {
@@ -255,7 +262,7 @@ function Dashboard({ me, onLogout }) {
         <nav className="seg" aria-label="Screens">
           {tabs.map(t => (
             <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
-              {t}{counts[t] > 0 && <span className="count">{counts[t]}</span>}
+              {tabName(t)}{counts[t] > 0 && <span className="count">{counts[t]}</span>}
             </button>
           ))}
         </nav>
@@ -275,13 +282,15 @@ function Dashboard({ me, onLogout }) {
           </>}
         </>}
         {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="nothing on the stove" since="updatedAt" lateAfter={15} actions={o => <>
-          <button className="btn sun wide" onClick={() => move(o, 'ready')}>Mark ready</button>
+          {cooks
+            ? <button className="btn sun wide" onClick={() => move(o, 'ready')}>Mark ready</button>
+            : <p className="waiting-note">Being cooked</p>}
           {manager && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
         </>} />}
         {tab === 'Ready' && <Tickets orders={by('ready')} empty="nothing waiting for pickup" since="updatedAt" actions={o =>
           <button className="btn green wide" onClick={() => move(o, 'collected')}>Collected</button>} />}
         {tab === 'Menu' && <MenuManager manager={manager} onError={handle} />}
-        {tab === 'Reports' && <Reports onError={handle} />}
+        {tab === 'Dashboard' && <SalesDashboard onError={handle} />}
         {tab === 'Hours' && <Hours onError={handle} />}
         {tab === 'QR' && <OrderQr />}
         {tab === 'Users' && <Users onError={handle} />}
@@ -292,7 +301,7 @@ function Dashboard({ me, onLogout }) {
   )
 }
 
-const ROLES = { owner: 'Owner', manager: 'Manager', kitchen: 'Kitchen' }
+const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen' }
 
 function Users({ onError }) {
   const [users, setUsers] = useState([])
@@ -349,12 +358,13 @@ function Users({ onError }) {
         <label>Role
           <select name="role" defaultValue="kitchen">
             <option value="manager">Manager</option>
+            <option value="cashier">Cashier</option>
             <option value="kitchen">Kitchen</option>
           </select>
         </label>
         <button className="btn sun">Add user</button>
       </form>
-      <p className="hint">Passwords need at least 10 characters. Managers take payments and edit the menu; kitchen staff cook and switch stock.</p>
+      <p className="hint">Passwords need at least 10 characters. Cashiers take payments and hand orders over; kitchen staff cook; managers also run the menu, hours and sales figures.</p>
       <section className="paper admin-section">
         <h3 className="label">Who can log in</h3>
         <ul>
@@ -521,42 +531,6 @@ function PriceBox({ dish, onSave }) {
   )
 }
 
-const METHOD = { upi: 'UPI', cash: 'Cash', card: 'Card' }
-
-const PERIODS = [['day', 'End of day'], ['week', 'Week'], ['2weeks', 'Last 2 weeks'], ['month', 'Month']]
-
-function Downloads({ today, onError }) {
-  const [date, setDate] = useState(today)
-  const [files, setFiles] = useState([])
-  useEffect(() => { api('/staff/reports/files').then(setFiles, onError) }, [])
-  return (
-    <>
-      <section className="paper admin-section download">
-        <h3 className="label">Download a spreadsheet</h3>
-        <label className="pick">Date <input type="date" value={date} max={today} onChange={e => setDate(e.target.value || today)} /></label>
-        <div className="row">
-          {PERIODS.map(([key, name]) => (
-            <a key={key} className="btn" href={`/api/staff/reports/download?period=${key}&date=${date}`} download>{name}</a>
-          ))}
-        </div>
-        <p className="section-note">Week means Monday to Sunday, and month the whole calendar month, around the date. Last 2 weeks ends on it.</p>
-      </section>
-      <section className="paper admin-section">
-        <h3 className="label">Saved automatically</h3>
-        {files.length === 0 && <p className="section-note">Nothing yet. A day's report is saved half an hour after closing.</p>}
-        <ul>
-          {files.slice(0, 40).map(name => (
-            <li key={name} className="admin-dish">
-              <span className="dish-name">{name.replace('report-', '').replace('.xlsx', '').replace('_to_', ' to ').replace('2weeks-', 'Last 2 weeks, ').replace('day-', 'Day, ').replace('week-', 'Week, ').replace('month-', 'Month, ')}</span>
-              <a className="link" href={`/api/staff/reports/files/${name}`} download>Download</a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  )
-}
-
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const OVERRIDES = [['auto', 'Follow the hours'], ['open', 'Open now'], ['paused', 'Pause ordering']]
 
@@ -632,43 +606,6 @@ function Hours({ onError }) {
         </section>
         <button className="btn sun wide">Save hours</button>
       </form>
-    </div>
-  )
-}
-
-function Reports({ onError }) {
-  const [report, setReport] = useState(null)
-  useEffect(() => { api('/staff/report').then(setReport, onError) }, [])
-  if (!report) return <div className="empty"><p className="hand">adding it up…</p></div>
-  const { orders, totalPaise } = report.totals
-  const most = Math.max(1, ...report.topDishes.map(d => d.qty))
-  return (
-    <div className="today">
-      <p className="hint">{new Date(`${report.day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      <div className="stats">
-        <div className="stat paper"><span>Takings</span><b>{rupees(totalPaise)}</b></div>
-        <div className="stat paper"><span>Paid orders</span><b>{orders}</b></div>
-        <div className="stat paper"><span>Average order</span><b>{rupees(orders ? Math.round(totalPaise / orders) : 0)}</b></div>
-        {report.byMethod.map(m => (
-          <div key={m.method} className="stat paper"><span>{METHOD[m.method]} · {m.orders}</span><b>{rupees(m.totalPaise)}</b></div>
-        ))}
-      </div>
-      {report.topDishes.length > 0 && (
-        <section className="paper admin-section">
-          <h3 className="label">Most ordered</h3>
-          <ul className="bars">
-            {report.topDishes.map(d => (
-              <li key={d.name}>
-                <span>{d.name}</span>
-                <span className="bar"><i style={{ width: `${(d.qty / most) * 100}%` }} /></span>
-                <b>{d.qty}</b>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {report.notPaid.map(n => <p key={n.status} className="hint">{n.orders} {n.status}</p>)}
-      <Downloads today={report.day} onError={onError} />
     </div>
   )
 }
