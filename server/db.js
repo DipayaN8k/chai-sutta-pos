@@ -147,17 +147,38 @@ export function audit(db, who, action, detail) {
 }
 
 function seedMenu(db) {
-  const menu = JSON.parse(readFileSync(new URL('./menu-seed.json', import.meta.url), 'utf8'))
-  const section = db.prepare('INSERT INTO sections (page, name, note, sort) VALUES (?, ?, ?, ?)')
-  const dish = db.prepare(`INSERT INTO dishes (section_id, name, description, flag, price_paise, veg, sort)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)`)
-  const addon = db.prepare('INSERT INTO addons (section_id, name, price_paise) VALUES (?, ?, ?)')
-  tx(db, () => {
+  tx(db, () => insertMenu(db, readMenuFile())())
+}
+
+const readMenuFile = () => JSON.parse(readFileSync(new URL('./menu-seed.json', import.meta.url), 'utf8'))
+
+function insertMenu(db, menu) {
+  // New ids start above the old ones, so a dish in someone's cart is never swapped for another.
+  const next = table => db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM ${table}`).get().n
+  let sectionId = next('sections')
+  let dishId = next('dishes')
+  let addonId = next('addons')
+  return () => {
+    const section = db.prepare('INSERT INTO sections (id, page, name, note, sort) VALUES (?, ?, ?, ?, ?)')
+    const dish = db.prepare(`INSERT INTO dishes (id, section_id, name, description, flag, price_paise, veg, sort)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    const addon = db.prepare('INSERT INTO addons (id, section_id, name, price_paise) VALUES (?, ?, ?, ?)')
     menu.sections.forEach((s, i) => {
-      const sectionId = section.run(s.page, s.name, s.note ?? null, i).lastInsertRowid
-      s.dishes.forEach((d, j) => dish.run(sectionId, d.name, d.description ?? null, d.flag ?? null,
+      section.run(++sectionId, s.page, s.name, s.note ?? null, i)
+      s.dishes.forEach((d, j) => dish.run(++dishId, sectionId, d.name, d.description ?? null, d.flag ?? null,
         d.price === null ? null : d.price * 100, d.veg ? 1 : 0, j))
-      for (const a of s.addons) addon.run(sectionId, a.name, a.price * 100)
+      for (const a of s.addons) addon.run(++addonId, sectionId, a.name, a.price * 100)
     })
+  }
+}
+
+/** Swaps the whole menu for the one in menu-seed.json. Past orders keep their own names and prices. */
+export function replaceMenu(db) {
+  const menu = readMenuFile()
+  tx(db, () => {
+    const insert = insertMenu(db, menu) // reads the old ids before they go
+    db.exec('DELETE FROM addons; DELETE FROM dishes; DELETE FROM sections;')
+    insert()
+    audit(db, 'setup-script', 'menu.replace', { dishes: menu.sections.reduce((n, s) => n + s.dishes.length, 0) })
   })
 }

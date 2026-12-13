@@ -13,7 +13,8 @@
     "test": "node --test",
     "staff": "node --env-file-if-exists=.env scripts/create-staff.js",
     "dev-logins": "node --env-file-if-exists=.env scripts/dev-logins.js",
-    "backup": "node --env-file-if-exists=.env scripts/backup.js"
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
+    "menu": "node --env-file-if-exists=.env scripts/load-menu.js"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

@@ -300,3 +300,13 @@ textarea { width: 100%; min-height: 68px; resize: vertical; }
 .admin-dish input[type='time'] { padding: 8px 10px; }
 
 .staff .seg { flex-wrap: wrap; border-radius: 20px; }
+
+/* Keep the customer header on one line on narrow phones: the sticky search sits right under it. */
+@media (max-width: 440px) {
+  .customer .topbar { flex-wrap: nowrap; gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .customer .logo { width: 38px; height: 38px; }
+  .customer .brand { gap: 7px; }
+  .customer .brand-top { font-size: .62rem; letter-spacing: .14em; }
+  .customer .brand-hand { font-size: 1.4rem; }
+  .customer .seg button { padding: 6px 10px; font-size: .84rem; }
+}
