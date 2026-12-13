@@ -5,6 +5,9 @@ QR ordering with token numbers. React screens, Node server, SQLite database.
 Customer orders, gets a temporary token, pays by UPI or at the counter. The manager checks
 the money and enables the token. The kitchen marks it ready, and the customer's phone alerts.
 
+- [Architecture](Architecture.MD): order flow, roles and how the parts fit
+- [How to create users](HOW_TO_CREATE_USERS.MD)
+
 ## Run it
 
 Needs Node 22.13 or newer.
