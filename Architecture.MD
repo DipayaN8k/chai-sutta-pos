@@ -42,7 +42,7 @@ The app never sees the money. A person checks it on the soundbox or the café's 
 
 ```mermaid
 stateDiagram-v2
-  direction LR
+  direction TB
   [*] --> AwaitingPayment: customer confirms
   AwaitingPayment --> Cooking: cashier confirms payment
   Cooking --> Ready: kitchen marks ready
