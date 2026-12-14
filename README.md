@@ -1,5 +1,4 @@
 # Chai Sutta Chronicles POS
-
 QR ordering with token numbers. React screens, Node server, SQLite database.
 
 Customer orders, gets a temporary token, pays by UPI or at the counter. The manager checks
