@@ -27,7 +27,7 @@ Customers: `http://localhost:3000` · Staff: `http://localhost:3000/staff`
 | --- | --- |
 | owner | Everything, plus add and remove staff on the **Users** screen |
 | manager | Menu, stock, opening hours, **Billing** settings and the sales **Dashboard**; can step in on any order |
-| cashier | Check payment, send the order to the kitchen, **print the bill**, mark it collected |
+| cashier | **Take orders at the counter**, check payment, send the order to the kitchen, **print the bill**, mark it collected |
 | kitchen | See what to cook (no prices) and mark it ready |
 
 The owner is created on the server with the command above, and everyone else on the **Users**
@@ -62,6 +62,18 @@ in the database; no account or fee is needed.
 - Needs HTTPS on the live site (`localhost` is fine for testing) and internet on the server.
 - iPhone: only if the site is first added to the Home Screen, and the order is placed from there.
 - Optional: `PUSH_CONTACT` in `.env`, a web or `mailto:` address sent to the push services.
+
+## Orders at the counter
+
+Customers can still scan the QR and order on their phone. A customer who would rather just tell the
+cashier is served from the **New order** tab (cashiers, managers and the owner):
+
+1. The cashier taps the items (add-ons and a kitchen note are supported). Prices, packaging and tax are shown as they will be billed.
+2. **Get token and payment QR** makes the order. The screen shows the token in large type, the total and a UPI QR with the amount already filled in, for the customer to scan.
+3. When the money shows on the soundbox or the café's UPI app, the cashier taps **Paid by UPI**, **Cash** or **Card**. The order goes to the kitchen and the bill window opens to print.
+4. **Change order** cancels the unpaid order and brings its items back to edit. **Next customer** leaves it waiting under Payments (with a **Show payment QR** button) while the cashier serves someone else.
+
+Counter orders are marked with who entered them (`orders.source` = `counter`, `placed_by`) and written to the audit log. They ignore the opening-hours switch, because a person is standing at the counter; the kitchen sees them only after payment is confirmed, like any other order.
 
 ## Bills, tax and extra charges
 

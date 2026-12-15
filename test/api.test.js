@@ -920,3 +920,86 @@ describe('last week sales, hot items and New badges', () => {
     assert.ok(target)
   })
 })
+
+describe('cashier takes an order at the counter', () => {
+  const place = (who, items, extra) => who('/api/staff/counter-orders', order(items, extra))
+
+  test('a cashier or manager can; the kitchen, customers and visitors cannot', async () => {
+    const till = await staffClient('till')
+    const boss = await staffClient('boss')
+    const chef = await staffClient('chef')
+    assert.equal((await place(till, one('Black Tea'))).status, 201)
+    assert.equal((await place(boss, one('Black Tea'))).status, 201)
+    assert.equal((await place(chef, one('Black Tea'))).status, 403)
+    assert.equal((await place(client(), one('Black Tea'))).status, 401)
+    assert.equal((await client()('/api/staff/counter-orders', { ...order(one('Black Tea')), csrf: false })).status, 403)
+  })
+
+  test('prices come from the server, with tax and charges, and the order shows a UPI QR for the right amount', async () => {
+    const till = await staffClient('till')
+    const dishRow = dish('Black Tea')
+    const { data } = await place(till, [{ dishId: dishRow.id, qty: 2, price: 1 }])
+    const found = (await till('/api/staff/orders')).data.find(o => o.id === data.id)
+    const billing = (await till('/api/config')).data.billing
+    assert.equal(found.source, 'counter')
+    assert.equal(found.placedBy, 'till')
+    assert.equal(found.status, 'awaiting_payment')
+    assert.equal(found.subtotalPaise, dishRow.price_paise * 2) // a price sent by the client is ignored
+    assert.equal(found.totalPaise, priceOrder(found.subtotalPaise, billing).totalPaise)
+    assert.match(found.upi, new RegExp(`am=${(found.totalPaise / 100).toFixed(2)}`))
+    assert.match(found.upi, /pa=cafe@testbank/)
+  })
+
+  test('the kitchen sees it only after payment is confirmed, and it gets a bill with its token', async () => {
+    const till = await staffClient('till')
+    const chef = await staffClient('chef')
+    const { data } = await place(till, one('Black Tea'), { note: 'no sugar' })
+    assert.ok(!(await chef('/api/staff/orders')).data.some(o => o.id === data.id))
+    assert.equal((await till(`/api/staff/orders/${data.id}/enable`, { method: 'POST', body: { method: 'upi' } })).status, 204)
+    const ticket = (await chef('/api/staff/orders')).data.find(o => o.id === data.id)
+    assert.equal(ticket.note, 'no sugar')
+    assert.equal(ticket.upi, undefined)
+    assert.equal(ticket.totalPaise, undefined)
+    const bill = (await till(`/api/staff/orders/${data.id}/bill`)).data.bill
+    assert.equal(bill.token, ticket.token)
+    assert.equal(bill.paidMethod, 'upi')
+    assert.equal(bill.cashier, 'till')
+  })
+
+  test('one cashier can have many unpaid orders; customers are still limited', async () => {
+    const till = await staffClient('till')
+    const ids = []
+    for (let n = 0; n < 5; n++) ids.push((await place(till, one('Black Tea'))).data.id)
+    assert.equal(new Set(ids).size, 5)
+    const guest = client()
+    for (let n = 0; n < 3; n++) assert.equal((await guest('/api/orders', order(one('Black Tea')))).status, 201)
+    assert.equal((await guest('/api/orders', order(one('Black Tea')))).status, 429)
+  })
+
+  test('a counter order is not visible to any customer, and an unpaid one can be cancelled by the cashier', async () => {
+    const till = await staffClient('till')
+    const { data } = await place(till, one('Black Tea'))
+    const stranger = client()
+    assert.deepEqual((await stranger('/api/orders/mine')).data, [])
+    assert.equal((await stranger(`/api/orders/${data.id}/cancel`, { method: 'POST' })).status, 404)
+    assert.equal((await till(`/api/staff/orders/${data.id}/cancel`, { method: 'POST' })).status, 204)
+  })
+
+  test('bad orders are refused: empty, out of stock, unknown dish, too many', async () => {
+    const till = await staffClient('till')
+    assert.equal((await place(till, [])).status, 400)
+    assert.equal((await place(till, [{ dishId: 999999, qty: 1 }])).status, 409)
+    assert.equal((await place(till, [{ dishId: dish('Black Tea').id, qty: 21 }])).status, 400)
+    db.prepare('UPDATE dishes SET in_stock = 0 WHERE name = ?').run('Black Tea')
+    assert.equal((await place(till, one('Black Tea'))).status, 409)
+    db.prepare('UPDATE dishes SET in_stock = 1 WHERE name = ?').run('Black Tea')
+  })
+
+  test('the order is written to the audit log', async () => {
+    const till = await staffClient('till')
+    const { data } = await place(till, one('Black Tea'))
+    const row = db.prepare(`SELECT who, detail FROM audit WHERE action = 'order.counter' ORDER BY id DESC LIMIT 1`).get()
+    assert.equal(row.who, 'till')
+    assert.equal(JSON.parse(row.detail).orderId, data.id)
+  })
+})
