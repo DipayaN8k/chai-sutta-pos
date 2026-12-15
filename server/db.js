@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS orders (
   paid_method TEXT,
   paid_at INTEGER,
   paid_by TEXT,
+  delivered_at INTEGER,
   guest_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
@@ -126,6 +127,11 @@ export function openDb(path) {
   // 'qr' = the customer ordered on their phone; 'counter' = a cashier entered it for them.
   if (!orderColumns.includes('source')) db.exec("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'qr'")
   if (!orderColumns.includes('placed_by')) db.exec('ALTER TABLE orders ADD COLUMN placed_by TEXT')
+  // When the order was handed over. Older orders get the time they were last changed.
+  if (!orderColumns.includes('delivered_at')) {
+    db.exec('ALTER TABLE orders ADD COLUMN delivered_at INTEGER')
+    db.exec("UPDATE orders SET delivered_at = updated_at WHERE status = 'collected'")
+  }
   allowNewRoles(db)
   if (db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n === 0) seedMenu(db)
   return db
