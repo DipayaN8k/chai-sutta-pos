@@ -6,13 +6,16 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { audit } from './db.js'
 import { HttpError, fail } from './errors.js'
-import { MANAGERS } from './roles.js'
+import { MANAGERS, PAYMENT } from './roles.js'
 import { createHub } from './events.js'
 import { addDish, getMenu, updateDish } from './menu.js'
+import * as bills from './bills.js'
+import { getBilling, publicBilling, saveBilling } from './billing.js'
 import * as orders from './orders.js'
 import * as reports from './reports.js'
 import * as schedule from './schedule.js'
 import { createPush } from './push.js'
+import { cafeTime, isDay } from './time.js'
 import * as users from './users.js'
 import { hashPassword, matchTotp, needsRehash, randomToken, readCookie, sha256, verifyPassword } from './security.js'
 
@@ -109,7 +112,8 @@ export function createApp({ db, config, sendPush }) {
 
   api.get('/config', (req, res) => {
     res.json({
-      upiEnabled: !!config.upiId, taxPercent: config.taxPercent, expiryMinutes: config.expiryMinutes,
+      upiEnabled: !!config.upiId, expiryMinutes: config.expiryMinutes,
+      billing: publicBilling(getBilling(db)),
       ordering: schedule.orderingStatus(db),
     })
   })
@@ -315,6 +319,27 @@ export function createApp({ db, config, sendPush }) {
 
   api.get('/staff/events', signedIn(), (req, res) => {
     hub.open(req, res, { staff: true, sessionHash: req.staff.sessionHash })
+  })
+
+  // ---------- Bills ----------
+
+  api.get('/staff/orders/:id/bill', signedIn(...PAYMENT), (req, res) => res.json(bills.getBill(db, req.params.id)))
+
+  api.post('/staff/orders/:id/bill/printed', signedIn(...PAYMENT), (req, res) => {
+    res.json({ copy: bills.markPrinted(db, req.staff, req.params.id) })
+  })
+
+  api.get('/staff/bills', signedIn(...PAYMENT), (req, res) => {
+    const day = isDay(String(req.query.day)) ? String(req.query.day) : cafeTime().day
+    res.json({ day, bills: bills.listBills(db, day) })
+  })
+
+  api.get('/staff/billing', signedIn(...MANAGERS), (req, res) => res.json(getBilling(db)))
+
+  api.put('/staff/billing', signedIn(...MANAGERS), (req, res) => {
+    saveBilling(db, req.staff, req.body)
+    tellAllMenu() // customers' pages pick up the new tax and charges
+    res.status(204).end()
   })
 
   // ---------- Opening hours and reports: owner and manager ----------

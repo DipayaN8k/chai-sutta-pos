@@ -13,7 +13,7 @@ flowchart TB
   end
 
   subgraph CASHIER["Cashier"]
-    S1["Order arrives<br/>under Payments"] --> S2["Verifies payment<br/>by hand"] --> S3["Forwards the order<br/>to the kitchen"]
+    S1["Order arrives<br/>under Payments"] --> S2["Verifies payment<br/>by hand"] --> S3["Forwards the order to the kitchen<br/>and prints the bill"]
     S4["Calls the token,<br/>hands over, taps Collected"]
   end
 
@@ -80,12 +80,14 @@ The superuser can do everything a manager can.
 | Order and pay | ✓ | | | | |
 | Cancel an unpaid order | own only | | ✓ | ✓ | ✓ |
 | Confirm payment, send to kitchen | | | ✓ | ✓ | ✓ |
+| Print the bill (token, tax, charges) | | | ✓ | ✓ | ✓ |
 | See what to cook | | ✓ (no prices) | view | ✓ | ✓ |
 | Mark ready | | ✓ | | ✓ | ✓ |
 | Mark collected | | | ✓ | ✓ | ✓ |
 | Cancel a paid order (no automatic refund) | | | | ✓ | ✓ |
 | Menu, prices, stock | | | | ✓ | ✓ |
 | Opening hours, pause ordering | | | | ✓ | ✓ |
+| Tax rate, extra charges, receipt details | | | | ✓ | ✓ |
 | Sales dashboard, spreadsheets, ordering QR | | | | ✓ | ✓ |
 | Create and remove staff, reset passwords | | | | | ✓ |
 | Change own password | | ✓ | ✓ | ✓ | ✓ |

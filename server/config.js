@@ -3,8 +3,6 @@ export function loadConfig(env = process.env) {
   if (upiId && !/^[\w.\-]{2,}@[a-zA-Z][a-zA-Z0-9]+$/.test(upiId)) {
     throw new Error(`UPI_ID "${upiId}" does not look like a UPI ID (name@bank)`)
   }
-  const taxPercent = Number(env.TAX_PERCENT || 0)
-  if (!(taxPercent >= 0 && taxPercent <= 50)) throw new Error('TAX_PERCENT must be between 0 and 50')
 
   const publicOrigin = (env.PUBLIC_ORIGIN || '').replace(/\/$/, '')
 
@@ -21,7 +19,6 @@ export function loadConfig(env = process.env) {
     upiId,
     upiName: env.UPI_NAME || 'Chai Sutta Chronicles',
     upiMcc: /^\d{4}$/.test(env.UPI_MCC || '') ? env.UPI_MCC : '',
-    taxPercent,
     expiryMinutes: Number(env.EXPIRY_MINUTES || 15),
     // Requests allowed per IP address. Customers on the cafe Wi-Fi share one address.
     limits: { ordersPer10Min: 60, loginsPer15Min: 20, apiPerMinute: 1200, streamsPerIp: 100 },

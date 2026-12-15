@@ -26,8 +26,8 @@ Customers: `http://localhost:3000` · Staff: `http://localhost:3000/staff`
 | Role | Can do |
 | --- | --- |
 | owner | Everything, plus add and remove staff on the **Users** screen |
-| manager | Menu, stock, opening hours and the sales **Dashboard**; can step in on any order |
-| cashier | Check payment, send the order to the kitchen, mark it collected |
+| manager | Menu, stock, opening hours, **Billing** settings and the sales **Dashboard**; can step in on any order |
+| cashier | Check payment, send the order to the kitchen, **print the bill**, mark it collected |
 | kitchen | See what to cook (no prices) and mark it ready |
 
 The owner is created on the server with the command above, and everyone else on the **Users**
@@ -62,6 +62,23 @@ in the database; no account or fee is needed.
 - Needs HTTPS on the live site (`localhost` is fine for testing) and internet on the server.
 - iPhone: only if the site is first added to the Home Screen, and the order is placed from there.
 - Optional: `PUSH_CONTACT` in `.env`, a web or `mailto:` address sent to the push services.
+
+## Bills, tax and extra charges
+
+After the cashier confirms payment, a **bill** is made and the **Print bill** window opens. It shows
+the café details, the token number, items, any extra charges, tax and the total. Bills are saved as
+JSON in the database (table `bills`), so they never change if prices or tax change later. Today's
+bills are on the **Bills** tab, where a lost one can be printed again (marked DUPLICATE).
+
+The owner and managers set the following on the **Billing** tab:
+
+- The tax name and rate (5% to start) and whether to print it as CGST and SGST halves.
+- Extra charges, such as packaging: a fixed amount per order or a percent of the food, each with
+  an on/off switch and a "taxed" switch.
+- The business details on the receipt: name, address, phone, GSTIN, FSSAI number and a footer.
+
+Customers see the charges and tax in their cart, and pay the full amount. Changing the settings
+affects new orders only. The receipt is 72 mm wide: choose the printer's 80 mm paper in the print window.
 
 ## Automation
 
@@ -110,7 +127,7 @@ test/       API tests
 ## Before going live
 
 - Host with Node, a persistent disk and HTTPS. Run one instance only.
-- Set `NODE_ENV=production`, `PUBLIC_ORIGIN`, `TRUST_PROXY`, `UPI_ID`, `TAX_PERCENT`.
+- Set `NODE_ENV=production`, `PUBLIC_ORIGIN`, `TRUST_PROXY` and `UPI_ID`. Set the tax rate on the Billing tab.
 - Create the owner login, then add staff on the Users screen. Do not copy `data/dev.db` to the server.
 - Test "Open Google Pay" with a small payment on Android and iPhone.
 - Schedule `npm run backup` and keep copies off the server.

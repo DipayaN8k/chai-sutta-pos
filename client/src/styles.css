@@ -340,3 +340,38 @@ textarea { width: 100%; min-height: 68px; resize: vertical; }
 .day-table table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .day-table th, .day-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .download-row { text-align: center; margin: 4px 0 14px; }
+
+/* ---------- Bills and billing settings ---------- */
+.receipt-print { display: none; }
+.receipt-preview { background: #fff; color: #000; border: 1px dashed var(--line); border-radius: 12px; padding: 8px; overflow: auto; max-height: 52vh; display: flex; justify-content: center; }
+.receipt { font-family: ui-monospace, Consolas, 'Courier New', monospace; font-size: 12px; line-height: 1.35; color: #000; background: #fff; width: 302px; padding: 8px 6px; }
+.receipt p { margin: 2px 0; }
+.receipt hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+.receipt .r-center { text-align: center; }
+.receipt .r-big { font-size: 16px; font-weight: 800; }
+.receipt .r-title { font-weight: 800; letter-spacing: .08em; }
+.receipt .r-token { text-align: center; font-size: 22px; font-weight: 800; margin: 6px 0; }
+.receipt .r-row { display: flex; justify-content: space-between; gap: 8px; }
+.receipt .r-total { font-size: 15px; font-weight: 800; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt th { text-align: left; font-weight: 800; border-bottom: 1px solid #000; }
+.receipt th:not(:first-child), .receipt td:not(:first-child) { text-align: right; white-space: nowrap; padding-left: 6px; }
+.receipt td small { display: block; font-size: 10px; }
+.bills li { flex-wrap: wrap; }
+.fields { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+.fields.stack { flex-direction: column; }
+.fields label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .86rem; }
+.fields.stack input { width: 100%; }
+.menu-admin label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+.charge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.charge-row input:not([type='checkbox']) { width: 110px; }
+.charge-row input[aria-label='Charge name'] { flex: 1; min-width: 130px; }
+.menu-admin form > .btn.wide, form.menu-admin > .btn.wide { margin-top: 4px; }
+@media print {
+  /* Pick the printer's 80 mm paper in the print window; the receipt is 72 mm wide. */
+  @page { margin: 3mm; }
+  body.printing-receipt { min-height: 0 !important; height: auto !important; margin: 0; background: #fff !important; }
+  body.printing-receipt #root, body.printing-receipt .overlay { display: none !important; }
+  body.printing-receipt .receipt-print { display: block !important; }
+  body.printing-receipt .receipt { width: 72mm; padding: 0; }
+}
