@@ -631,7 +631,10 @@ describe('roles', () => {
     assert.equal((await act(till, data.id, 'ready')).status, 403)
     assert.equal((await act(till, data.id, 'cancel')).status, 403, 'a paid order needs a manager')
     assert.equal((await act(chef, data.id, 'ready')).status, 204)
-    assert.equal((await find(chef, data.id)), undefined, 'a finished order leaves the kitchen screen')
+    // A finished order moves from the kitchen's cooking list to its Delivered list, still without prices.
+    const finished = await find(chef, data.id)
+    assert.equal(finished.status, 'ready')
+    assert.ok(!('totalPaise' in finished))
     assert.equal((await act(chef, data.id, 'collected')).status, 403)
     assert.equal((await act(till, data.id, 'collected')).status, 204)
   })
@@ -1001,5 +1004,115 @@ describe('cashier takes an order at the counter', () => {
     const row = db.prepare(`SELECT who, detail FROM audit WHERE action = 'order.counter' ORDER BY id DESC LIMIT 1`).get()
     assert.equal(row.who, 'till')
     assert.equal(JSON.parse(row.detail).orderId, data.id)
+  })
+})
+
+describe('newest first, delivered list and the 24 hour window', () => {
+  const place = (who, name = 'Black Tea') => who('/api/staff/counter-orders', order(one(name)))
+  const pay = (who, id) => who(`/api/staff/orders/${id}/enable`, { method: 'POST', body: { method: 'cash' } })
+  const age = (id, hours) => db.prepare('UPDATE orders SET created_at = created_at - ?, paid_at = paid_at - ?, updated_at = updated_at - ? WHERE id = ?')
+    .run(hours * 3600_000, hours * 3600_000, hours * 3600_000, id)
+
+  test('handing an order over records the time, and it shows on the delivered list', async () => {
+    const till = await staffClient('till')
+    const chef = await staffClient('chef')
+    const { data } = await place(till)
+    await pay(till, data.id)
+    assert.equal((await chef(`/api/staff/orders/${data.id}/ready`, { method: 'POST' })).status, 204)
+    const before = Date.now()
+    assert.equal((await till(`/api/staff/orders/${data.id}/collected`, { method: 'POST' })).status, 204)
+    const row = db.prepare('SELECT delivered_at FROM orders WHERE id = ?').get(data.id)
+    assert.ok(row.delivered_at >= before && row.delivered_at <= Date.now())
+    const mine = (await till('/api/staff/orders')).data.find(o => o.id === data.id)
+    assert.equal(mine.status, 'collected')
+    assert.equal(mine.deliveredAt, row.delivered_at)
+  })
+
+  test('the kitchen sees what was delivered, with no prices', async () => {
+    const chef = await staffClient('chef')
+    const delivered = (await chef('/api/staff/orders')).data.filter(o => o.status === 'collected')
+    assert.ok(delivered.length > 0)
+    for (const o of delivered) {
+      assert.ok(o.readyAt)
+      assert.equal(o.totalPaise, undefined)
+      assert.equal(o.upi, undefined)
+    }
+  })
+
+  test('an order the kitchen marks ready goes to its Delivered list at once, with that time, whatever the cashier does next', async () => {
+    const till = await staffClient('till')
+    const chef = await staffClient('chef')
+    const { data } = await place(till)
+    await pay(till, data.id)
+    const before = Date.now()
+    await chef(`/api/staff/orders/${data.id}/ready`, { method: 'POST' })
+    const row = db.prepare('SELECT ready_at FROM orders WHERE id = ?').get(data.id)
+    assert.ok(row.ready_at >= before && row.ready_at <= Date.now())
+    const seen = (await chef('/api/staff/orders')).data.find(o => o.id === data.id)
+    assert.equal(seen.status, 'ready')
+    assert.equal(seen.readyAt, row.ready_at)
+    assert.equal(seen.deliveredAt, undefined) // the kitchen is not told about the handover
+    assert.equal(seen.totalPaise, undefined)
+    // Not yet on the cashier's Delivered list, which holds handed-over orders only.
+    assert.equal((await till('/api/staff/orders')).data.find(o => o.id === data.id).status, 'ready')
+    await till(`/api/staff/orders/${data.id}/collected`, { method: 'POST' })
+    assert.equal((await chef('/api/staff/orders')).data.find(o => o.id === data.id).readyAt, row.ready_at) // the time does not change
+  })
+
+  test('every list comes back newest first', async () => {
+    const till = await staffClient('till')
+    const a = (await place(till)).data.id
+    const b = (await place(till)).data.id
+    db.prepare('UPDATE orders SET created_at = created_at - 60000 WHERE id = ?').run(a)
+    const waiting = (await till('/api/staff/orders')).data.filter(o => o.status === 'awaiting_payment').map(o => o.id)
+    assert.ok(waiting.indexOf(b) < waiting.indexOf(a))
+    const chef = await staffClient('chef')
+    await pay(till, a); await pay(till, b)
+    const cooking = (await chef('/api/staff/orders')).data.filter(o => o.status === 'cooking').map(o => o.id)
+    assert.ok(cooking.indexOf(b) < cooking.indexOf(a))
+  })
+
+  test('orders older than 24 hours disappear from every staff screen but stay in the database', async () => {
+    const till = await staffClient('till')
+    const boss = await staffClient('boss')
+    const owner = await staffClient('super')
+    const chef = await staffClient('chef')
+    const unpaid = (await place(till)).data.id
+    const cooking = (await place(till)).data.id
+    await pay(till, cooking)
+    const done = (await place(till)).data.id
+    await pay(till, done)
+    await chef(`/api/staff/orders/${done}/ready`, { method: 'POST' })
+    await till(`/api/staff/orders/${done}/collected`, { method: 'POST' })
+    const all = [unpaid, cooking, done]
+    const seen = async who => (await who('/api/staff/orders')).data.map(o => o.id)
+    for (const who of [till, boss, owner]) for (const id of all) assert.ok((await seen(who)).includes(id))
+    for (const id of [cooking, done]) assert.ok((await seen(chef)).includes(id)) // the kitchen never sees unpaid orders
+    for (const id of all) age(id, 25)
+    for (const who of [till, boss, owner, chef]) {
+      const ids = await seen(who)
+      for (const id of all) assert.ok(!ids.includes(id), id)
+    }
+    // The record is kept.
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM orders WHERE id IN (?, ?, ?)').get(...all).n, 3)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id IN (?, ?, ?)').get(...all).n, 3)
+  })
+
+  test('an order just inside 24 hours is still shown', async () => {
+    const till = await staffClient('till')
+    const id = (await place(till)).data.id
+    await pay(till, id) // an unpaid order would already have expired after 15 minutes
+    age(id, 23)
+    assert.ok((await till('/api/staff/orders')).data.some(o => o.id === id))
+  })
+
+  test('delivered times of older databases are filled in when they are opened', () => {
+    const old = new DatabaseSync(':memory:')
+    old.exec(`CREATE TABLE orders (id TEXT PRIMARY KEY, status TEXT, updated_at INTEGER)`)
+    old.exec(`INSERT INTO orders VALUES ('a', 'collected', 1700000000000), ('b', 'cooking', 1700000001000)`)
+    old.exec('ALTER TABLE orders ADD COLUMN delivered_at INTEGER')
+    old.exec("UPDATE orders SET delivered_at = updated_at WHERE status = 'collected'")
+    assert.equal(old.prepare("SELECT delivered_at AS d FROM orders WHERE id = 'a'").get().d, 1700000000000)
+    assert.equal(old.prepare("SELECT delivered_at AS d FROM orders WHERE id = 'b'").get().d, null)
   })
 })

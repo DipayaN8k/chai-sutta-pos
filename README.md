@@ -75,6 +75,13 @@ cashier is served from the **New order** tab (cashiers, managers and the owner):
 
 Counter orders are marked with who entered them (`orders.source` = `counter`, `placed_by`) and written to the audit log. They ignore the opening-hours switch, because a person is standing at the counter; the kitchen sees them only after payment is confirmed, like any other order.
 
+## Order lists
+
+- Every staff list shows the **newest order first**.
+- The kitchen is asked to confirm before an order is marked **ready**, so a stray tap cannot alert a customer.
+- The **Delivered** tab lists, newest first, for example `Token 1 · 2× Black Tea · Delivered at 14:32:10`. For the **kitchen** it holds the orders it finished cooking, with the time it tapped Mark ready (`orders.ready_at`); it has no prices and does not depend on the cashier. For the **cashier, manager and owner** it holds the orders handed over, with the time the cashier tapped Mark as delivered (`orders.delivered_at`).
+- Staff screens show only orders from the **last 24 hours**. Older ones are hidden but stay in the database, so sales figures, reports and bills still include them.
+
 ## Bills, tax and extra charges
 
 After the cashier confirms payment, a **bill** is made and the **Print bill** window opens. It shows
