@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS orders (
   total_paise INTEGER NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   pay_choice TEXT,
+  source TEXT NOT NULL DEFAULT 'qr',
+  placed_by TEXT,
   paid_method TEXT,
   paid_at INTEGER,
   paid_by TEXT,
@@ -121,6 +123,9 @@ export function openDb(path) {
   const orderColumns = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name)
   if (!orderColumns.includes('charges_paise')) db.exec('ALTER TABLE orders ADD COLUMN charges_paise INTEGER NOT NULL DEFAULT 0')
   if (!orderColumns.includes('pricing')) db.exec('ALTER TABLE orders ADD COLUMN pricing TEXT')
+  // 'qr' = the customer ordered on their phone; 'counter' = a cashier entered it for them.
+  if (!orderColumns.includes('source')) db.exec("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'qr'")
+  if (!orderColumns.includes('placed_by')) db.exec('ALTER TABLE orders ADD COLUMN placed_by TEXT')
   allowNewRoles(db)
   if (db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n === 0) seedMenu(db)
   return db

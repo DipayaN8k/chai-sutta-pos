@@ -4,6 +4,7 @@ import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Brand, Confirm, VegMark, useNow } from './ui.jsx'
 import { BillingSettings, Bills, ReceiptSheet } from './Billing.jsx'
 import SalesDashboard from './SalesDashboard.jsx'
+import Counter, { QrSheet } from './Counter.jsx'
 
 export default function Staff() {
   const [me, setMe] = useState(undefined)
@@ -188,8 +189,8 @@ function Dashboard({ me, onLogout }) {
   const manager = me.role === 'owner' || me.role === 'manager'
   const cashier = me.role === 'cashier'
   const cooks = manager || me.role === 'kitchen'
-  const tabs = manager ? ['Payments', 'Kitchen', 'Ready', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
-    : cashier ? ['Payments', 'Kitchen', 'Ready', 'Bills'] : ['Kitchen']
+  const tabs = manager ? ['Payments', 'New order', 'Kitchen', 'Ready', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
+    : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Bills'] : ['Kitchen']
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
   const tabName = tab => (cashier && tab === 'Kitchen' ? 'In kitchen' : tab)
@@ -198,6 +199,7 @@ function Dashboard({ me, onLogout }) {
   const [error, setError] = useState('')
   const [ask, setAsk] = useState(null)
   const [receipt, setReceipt] = useState(null) // the order whose bill is open
+  const [qrOrder, setQrOrder] = useState(null) // the order whose payment QR is open
   const canBill = manager || cashier
   const seen = useRef(null)
 
@@ -213,7 +215,8 @@ function Dashboard({ me, onLogout }) {
       // Beep for new work: payments and pickups for the cashier, payments for the manager,
       // orders to cook for the kitchen.
       const watched = cashier ? ['awaiting_payment', 'ready'] : manager ? ['awaiting_payment'] : ['cooking']
-      const ids = next.filter(o => watched.includes(o.status)).map(o => `${o.id}:${o.status}`)
+      // An order this person just typed in at the counter is not news to them.
+      const ids = next.filter(o => watched.includes(o.status) && o.source !== 'counter').map(o => `${o.id}:${o.status}`)
       if (seen.current && ids.some(id => !seen.current.has(id))) beep()
       seen.current = new Set(ids)
     } catch (err) {
@@ -253,7 +256,11 @@ function Dashboard({ me, onLogout }) {
     onYes: () => move(order, 'cancel'),
   })
 
-  const paymentActions = order => <>
+  // Cancelling an unpaid order the cashier is changing: no need to ask again.
+  const cancelNow = order => move(order, 'cancel')
+
+  const paymentActions = (order, { qr = true } = {}) => <>
+    {qr && order.upi && <button className="btn" onClick={() => setQrOrder(order)}>Show payment QR</button>}
     <button className="btn sun wide" onClick={() => enable(order, 'upi')}>Paid by UPI</button>
     <div className="split">
       <button className="btn" onClick={() => enable(order, 'cash')}>Cash</button>
@@ -288,6 +295,7 @@ function Dashboard({ me, onLogout }) {
             <Tickets orders={by('expired')} showMoney since="createdAt" actions={paymentActions} />
           </>}
         </>}
+        {tab === 'New order' && <Counter orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
         {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="nothing on the stove" since="updatedAt" lateAfter={15} actions={o => <>
           {cooks
             ? <button className="btn sun wide" onClick={() => move(o, 'ready')}>Mark ready</button>
@@ -309,6 +317,7 @@ function Dashboard({ me, onLogout }) {
         {tab === 'Account' && <Account me={me} />}
       </main>
       <Confirm ask={ask} onClose={() => setAsk(null)} />
+      {qrOrder && orders.some(o => o.id === qrOrder.id && o.upi) && <QrSheet order={orders.find(o => o.id === qrOrder.id)} onClose={() => setQrOrder(null)} />}
       {receipt && <ReceiptSheet orderId={receipt} onClose={() => setReceipt(null)} onError={handle} />}
     </div>
   )
@@ -420,6 +429,7 @@ function Tickets({ orders, empty, actions, showMoney, since, lateAfter }) {
                 <small>{o.shortId}</small>
               </span>
             </header>
+            {o.source === 'counter' && o.status === 'awaiting_payment' && <p className="pay-chip">Entered at the counter by {o.placedBy}</p>}
             {o.payChoice && o.status === 'awaiting_payment' && (
               <p className="pay-chip">{o.payChoice === 'counter' ? 'Paying at counter' : 'Says paying by UPI'}</p>
             )}

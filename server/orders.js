@@ -23,7 +23,7 @@ export function expireStale(db, config, now = Date.now()) {
  * Creates an order. The client sends only dish ids, add-on ids and quantities;
  * every name and price is read from the database here.
  */
-export function placeOrder(db, config, guestHash, body) {
+export function placeOrder(db, config, guestHash, body, counter = null) {
   const items = body?.items
   if (!Array.isArray(items) || items.length === 0) fail(400, 'Your order is empty')
   if (items.length > LIMITS.lines) fail(400, `An order can have at most ${LIMITS.lines} lines`)
@@ -33,7 +33,8 @@ export function placeOrder(db, config, guestHash, body) {
   return tx(db, () => {
     const unpaid = db.prepare(`SELECT COUNT(*) AS n FROM orders WHERE guest_hash = ? AND status = 'awaiting_payment'`)
       .get(guestHash).n
-    if (unpaid >= LIMITS.unpaidPerGuest) fail(429, 'Please pay or cancel your waiting orders first')
+    // The per-customer limit is there to stop a phone flooding the queue; a cashier serves many people.
+    if (!counter && unpaid >= LIMITS.unpaidPerGuest) fail(429, 'Please pay or cancel your waiting orders first')
 
     const findDish = db.prepare('SELECT * FROM dishes WHERE id = ? AND removed = 0')
     const findAddon = db.prepare('SELECT * FROM addons WHERE id = ? AND section_id = ?')
@@ -45,7 +46,7 @@ export function placeOrder(db, config, guestHash, body) {
       const dish = findDish.get(item.dishId)
       if (!dish) fail(409, 'A dish in your order is no longer on the menu')
       if (!dish.in_stock) fail(409, `${dish.name} is out of stock`)
-      if (dish.price_paise === null) fail(409, `Please ask for ${dish.name} at the counter`)
+      if (dish.price_paise === null) fail(409, counter ? `${dish.name} has no price set. Ask a manager.` : `Please ask for ${dish.name} at the counter`)
 
       const addonIds = item.addonIds ?? []
       if (!Array.isArray(addonIds) || addonIds.length > 10 || new Set(addonIds).size !== addonIds.length) {
@@ -81,9 +82,11 @@ export function placeOrder(db, config, guestHash, body) {
       charges: price.charges.map(({ name, amountPaise, taxable }) => ({ name, amountPaise, taxable })),
     })
     db.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, charges_paise, pricing, total_paise, note,
-                                    guest_hash, created_at, updated_at)
-                VALUES (?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, day, token, subtotal, price.taxPaise, price.chargesPaise, pricing, price.totalPaise, note, guestHash, now, now)
+                                    guest_hash, source, placed_by, created_at, updated_at)
+                VALUES (?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, day, token, subtotal, price.taxPaise, price.chargesPaise, pricing, price.totalPaise, note, guestHash,
+        counter ? 'counter' : 'qr', counter?.username ?? null, now, now)
+    if (counter) audit(db, counter.username, 'order.counter', { orderId: id, token, day, totalPaise: price.totalPaise })
     const insert = db.prepare('INSERT INTO order_items (order_id, dish_id, name, addons, unit_paise, qty) VALUES (?, ?, ?, ?, ?, ?)')
     for (const l of lines) insert.run(id, l.dishId, l.name, JSON.stringify(l.addons), l.unit, l.qty)
     return id
@@ -106,6 +109,8 @@ function withItems(db, rows) {
     totalPaise: o.total_paise,
     note: o.note,
     payChoice: o.pay_choice,
+    source: o.source,
+    placedBy: o.placed_by,
     alertOn: !!alerts.get(o.id),
     createdAt: o.created_at,
     updatedAt: o.updated_at,
@@ -210,7 +215,10 @@ export function staffOrders(db, config, role) {
                              ORDER BY COALESCE(paid_at, created_at)`).all()
   const expired = db.prepare(`SELECT * FROM orders WHERE status = 'expired' AND created_at > ?
                               ORDER BY created_at DESC LIMIT 20`).all(now - REVIVE_MS)
-  return withItems(db, [...active, ...expired])
+  // The payment QR for each unpaid order, so a cashier can show it to a customer at the counter.
+  return withItems(db, [...active, ...expired]).map(o => ({
+    ...o, upi: o.status === 'awaiting_payment' || o.status === 'expired' ? upiParams(config, o) : null,
+  }))
 }
 
 export function dayReport(db, day = today()) {

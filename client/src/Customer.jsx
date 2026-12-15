@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { priceOrder } from '../../shared/pricing.js'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
-import { Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
+import { AddonPicker, Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
 import Alerts from './Alerts.jsx'
 
 const ACTIVE = ['awaiting_payment', 'cooking', 'ready']
@@ -278,28 +278,6 @@ function Menu({ menu, cart, onAdd, onChange, canOrder, taxed }) {
       {taxed && <p className="fine">Prices are before taxes.</p>}
       {picking && <AddonPicker {...picking} onClose={() => setPicking(null)} onAdd={ids => { onAdd(picking.dish.id, ids); setPicking(null) }} />}
     </main>
-  )
-}
-
-function AddonPicker({ dish, addons, onAdd, onClose }) {
-  const [chosen, setChosen] = useState([])
-  const extra = addons.filter(a => chosen.includes(a.id)).reduce((sum, a) => sum + a.pricePaise, 0)
-  return (
-    <Sheet label={`Add-ons for ${dish.name}`} onClose={onClose}>
-      <p className="hand">make it yours</p>
-      <h3>{dish.name}</h3>
-      {addons.map(a => (
-        <label key={a.id} className={`choice ${chosen.includes(a.id) ? 'on' : ''}`}>
-          <input type="checkbox" checked={chosen.includes(a.id)}
-            onChange={e => setChosen(c => e.target.checked ? [...c, a.id] : c.filter(id => id !== a.id))} />
-          {a.name} <span>{a.pricePaise > 0 ? `+${rupees(a.pricePaise)}` : 'Free'}</span>
-        </label>
-      ))}
-      <div className="sheet-actions">
-        <button className="btn" onClick={onClose}>Close</button>
-        <button className="btn sun" onClick={() => onAdd(chosen)}>Add · {rupees(dish.pricePaise + extra)}</button>
-      </div>
-    </Sheet>
   )
 }
 

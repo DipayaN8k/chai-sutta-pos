@@ -275,6 +275,16 @@ export function createApp({ db, config, sendPush }) {
     res.json(orders.staffOrders(db, config, req.staff.role))
   })
 
+  // A cashier enters what the customer asks for at the counter. It becomes a normal order that
+  // waits for payment, so payment, kitchen, bill and sales all work exactly as for a phone order.
+  // It belongs to no customer's phone, so nobody else can see or change it.
+  api.post('/staff/counter-orders', signedIn(...PAYMENT), (req, res) => {
+    orders.expireStale(db, config)
+    const id = orders.placeOrder(db, config, sha256(`counter:${req.staff.username}`), req.body, req.staff)
+    tellStaff()
+    res.status(201).json({ id })
+  })
+
   api.post('/staff/orders/:id/:action', signedIn(), (req, res) => {
     orders.expireStale(db, config)
     const hash = orders.moveOrder(db, req.staff, req.params.id, req.params.action, req.body)
