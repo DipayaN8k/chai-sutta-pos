@@ -7,6 +7,8 @@ import { priceOrder } from '../shared/pricing.js'
 import { COOKING, MANAGERS, PAYMENT } from './roles.js'
 
 export const LIMITS = { lines: 30, qty: 20, note: 200, unpaidPerGuest: 3 }
+// Staff screens show only the last 24 hours. Older orders stay in the database as the record.
+export const VISIBLE_MS = 24 * 60 * 60 * 1000
 const REVIVE_MS = 3 * 60 * 60 * 1000 // an expired order can still be confirmed for this long
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -114,6 +116,8 @@ function withItems(db, rows) {
     alertOn: !!alerts.get(o.id),
     createdAt: o.created_at,
     updatedAt: o.updated_at,
+    readyAt: o.ready_at,
+    deliveredAt: o.delivered_at,
     items: items.all(o.id).map(i => ({ name: i.name, addons: JSON.parse(i.addons), unitPaise: i.unit_paise, qty: i.qty })),
   }))
 }
@@ -190,7 +194,10 @@ export function moveOrder(db, staff, id, action, body = {}) {
       // The bill is made here, from the figures the customer was shown, and kept as JSON.
       createBill(db, { ...order, paid_method: body.method, paid_by: staff.username }, now)
     } else {
-      db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(move.to, now, id)
+      db.prepare(`UPDATE orders SET status = ?, updated_at = ?,
+                    ready_at = CASE WHEN ? = 'ready' THEN ? ELSE ready_at END,
+                    delivered_at = CASE WHEN ? = 'collected' THEN ? ELSE delivered_at END
+                  WHERE id = ?`).run(move.to, now, move.to, now, move.to, now, id)
     }
     audit(db, staff.username, `order.${action}`, {
       orderId: id, token: order.token, day: order.day, from: order.status,
@@ -200,23 +207,28 @@ export function moveOrder(db, staff, id, action, body = {}) {
   })
 }
 
-export function staffOrders(db, config, role) {
-  // The kitchen gets what to cook and nothing about money or payment.
+export function staffOrders(db, config, role, now = Date.now()) {
+  const since = now - VISIBLE_MS
+  // The kitchen gets what to cook and what it has finished, and nothing about money or payment.
   if (role === 'kitchen') {
-    const cooking = db.prepare(`SELECT * FROM orders WHERE status = 'cooking' ORDER BY paid_at`).all()
-    return withItems(db, cooking).map(o => ({
+    const rows = db.prepare(`SELECT * FROM orders WHERE status IN ('cooking','ready','collected') AND created_at > ?
+                             ORDER BY COALESCE(ready_at, delivered_at, paid_at) DESC`).all(since)
+    return withItems(db, rows).map(o => ({
       id: o.id, shortId: o.shortId, token: o.token, status: o.status, note: o.note,
       createdAt: o.createdAt, updatedAt: o.updatedAt,
+      // What the kitchen cares about is when it finished cooking, not when the cashier handed it over.
+      readyAt: o.readyAt ?? o.deliveredAt,
       items: o.items.map(i => ({ name: i.name, addons: i.addons, qty: i.qty })),
     }))
   }
-  const now = Date.now()
-  const active = db.prepare(`SELECT * FROM orders WHERE status IN ('awaiting_payment','cooking','ready')
-                             ORDER BY COALESCE(paid_at, created_at)`).all()
+  const active = db.prepare(`SELECT * FROM orders WHERE status IN ('awaiting_payment','cooking','ready') AND created_at > ?
+                             ORDER BY COALESCE(paid_at, created_at) DESC`).all(since)
   const expired = db.prepare(`SELECT * FROM orders WHERE status = 'expired' AND created_at > ?
                               ORDER BY created_at DESC LIMIT 20`).all(now - REVIVE_MS)
+  const delivered = db.prepare(`SELECT * FROM orders WHERE status = 'collected' AND created_at > ?
+                                ORDER BY delivered_at DESC`).all(since)
   // The payment QR for each unpaid order, so a cashier can show it to a customer at the counter.
-  return withItems(db, [...active, ...expired]).map(o => ({
+  return withItems(db, [...active, ...expired, ...delivered]).map(o => ({
     ...o, upi: o.status === 'awaiting_payment' || o.status === 'expired' ? upiParams(config, o) : null,
   }))
 }
