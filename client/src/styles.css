@@ -375,3 +375,14 @@ textarea { width: 100%; min-height: 68px; resize: vertical; }
   body.printing-receipt .receipt-print { display: block !important; }
   body.printing-receipt .receipt { width: 72mm; padding: 0; }
 }
+
+/* ---------- Hot and New ---------- */
+.flags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.flag.hot { background: #d9480f; color: #fff; }
+.admin-dish .flag { margin-left: 6px; vertical-align: middle; }
+.admin-dish .sold { display: block; color: var(--muted); font-weight: 500; font-size: .76rem; }
+.rules { padding: 12px 16px; margin-bottom: 12px; }
+.rules summary { cursor: pointer; font-weight: 800; }
+.rules form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.rules .fields label { font-weight: 700; font-size: .84rem; }
+.rules .fields input { width: 110px; }

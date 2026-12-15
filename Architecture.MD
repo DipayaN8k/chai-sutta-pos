@@ -85,7 +85,8 @@ The superuser can do everything a manager can.
 | Mark ready | | ✓ | | ✓ | ✓ |
 | Mark collected | | | ✓ | ✓ | ✓ |
 | Cancel a paid order (no automatic refund) | | | | ✓ | ✓ |
-| Menu, prices, stock | | | | ✓ | ✓ |
+| Menu, prices, stock, New badges | | | | ✓ | ✓ |
+| Hot-item rules, sales per dish | | | | ✓ | ✓ |
 | Opening hours, pause ordering | | | | ✓ | ✓ |
 | Tax rate, extra charges, receipt details | | | | ✓ | ✓ |
 | Sales dashboard, spreadsheets, ordering QR | | | | ✓ | ✓ |

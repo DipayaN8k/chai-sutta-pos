@@ -80,6 +80,24 @@ The owner and managers set the following on the **Billing** tab:
 Customers see the charges and tax in their cart, and pay the full amount. Changing the settings
 affects new orders only. The receipt is 72 mm wide: choose the printer's 80 mm paper in the print window.
 
+## Last week's sales, Hot and New
+
+The server counts what each dish sold in the last 7 days (paid orders only). On the customer menu, the
+best sellers of each category move to the top and carry a **🔥 Hot** badge. The staff **Menu** tab shows
+each dish's sales and can order dishes by most sold.
+
+| Setting (Menu tab, "Hot items and New badge rules") | Starts at |
+| --- | --- |
+| Count the last (days) | 7 |
+| Hot after at least (sold) | 3 |
+| Hot dishes per category | 3 |
+| New badge lasts (days) | 14 |
+
+A dish that is out of stock is never Hot. The owner and managers can switch Hot off.
+
+**New badge:** when adding a dish, "Show as New" is optional (ticked by default, with a number of days).
+The badge removes itself when the days are over. **Mark as New** and **Clear New** on a dish work at any time.
+
 ## Automation
 
 | What | How it works | Where to change it |

@@ -243,7 +243,13 @@ function Menu({ menu, cart, onAdd, onChange, canOrder, taxed }) {
                       <VegMark veg={d.veg} />
                       <div className="dish-info">
                         <span className="dish-name">{d.name}</span>
-                        {d.flag && <span className={`flag ${d.flag.toLowerCase().replaceAll(' ', '-')}`}>{d.flag}</span>}
+                        {(d.hot || d.isNew || d.flag) && (
+                          <span className="flags">
+                            {d.hot && <span className="flag hot">🔥 Hot</span>}
+                            {d.isNew && <span className="flag new">New</span>}
+                            {d.flag && <span className={`flag ${d.flag.toLowerCase().replaceAll(' ', '-')}`}>{d.flag}</span>}
+                          </span>
+                        )}
                         {d.description && <span className="dish-desc">{d.description}</span>}
                         <span className="dish-price">{d.pricePaise === null ? 'Ask at counter' : rupees(d.pricePaise)}</span>
                       </div>
