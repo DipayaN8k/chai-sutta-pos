@@ -443,8 +443,10 @@ function MenuManager({ manager, onError }) {
   const [search, setSearch] = useState('')
   const [section, setSection] = useState('')
   const [adding, setAdding] = useState(false)
+  const [rules, setRules] = useState(null)
+  const [bySales, setBySales] = useState(false)
   const load = () => api('/staff/menu').then(setMenu, onError)
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); api('/staff/menu-rules').then(setRules, onError) }, [])
 
   async function change(dish, body) {
     try {
@@ -462,7 +464,10 @@ function MenuManager({ manager, onError }) {
     try {
       await api('/staff/dishes', {
         method: 'POST',
-        body: { sectionId: Number(data.sectionId), name: data.name, price: data.price ? Number(data.price) : null, veg: data.veg === 'on' },
+        body: {
+          sectionId: Number(data.sectionId), name: data.name, price: data.price ? Number(data.price) : null, veg: data.veg === 'on',
+          isNew: data.isNew === 'on', newDays: Number(data.newDays) || undefined,
+        },
       })
       form.reset()
       setAdding(false)
@@ -476,6 +481,7 @@ function MenuManager({ manager, onError }) {
   const shown = menu
     .filter(s => !section || String(s.id) === section)
     .map(s => ({ ...s, dishes: s.dishes.filter(d => !query || d.name.toLowerCase().includes(query)) }))
+    .map(s => bySales ? { ...s, dishes: [...s.dishes].sort((a, b) => b.sold - a.sold) } : s)
     .filter(s => s.dishes.length)
   const outCount = menu.flatMap(s => s.dishes).filter(d => !d.inStock && !d.removed).length
 
@@ -487,8 +493,13 @@ function MenuManager({ manager, onError }) {
           <option value="">All sections</option>
           {menu.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
+        <select aria-label="Order dishes" value={bySales ? 'sales' : 'menu'} onChange={e => setBySales(e.target.value === 'sales')}>
+          <option value="menu">Menu order</option>
+          <option value="sales">Most sold first</option>
+        </select>
         {manager && <button className="btn sun" onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ Add dish'}</button>}
       </div>
+      {rules && <MenuRules rules={rules} onSaved={() => { api('/staff/menu-rules').then(setRules, onError); load() }} onError={onError} />}
       {outCount > 0 && <p className="hint">{outCount} dish{outCount === 1 ? ' is' : 'es are'} out of stock.</p>}
       {adding && (
         <form className="add-dish paper" onSubmit={add}>
@@ -500,6 +511,8 @@ function MenuManager({ manager, onError }) {
           <label>Name <input name="name" maxLength={80} required /></label>
           <label>Price ₹ <input name="price" type="number" min="1" step="1" /></label>
           <label className="check"><input name="veg" type="checkbox" /> Vegetarian</label>
+          <label className="check"><input name="isNew" type="checkbox" defaultChecked /> Show as New for</label>
+          <label><input name="newDays" type="number" min="1" max="60" step="1" defaultValue={rules?.newDays ?? 14} aria-label="Days to show New" style={{ width: 70 }} /> days</label>
           <button className="btn sun">Add dish</button>
         </form>
       )}
@@ -510,7 +523,15 @@ function MenuManager({ manager, onError }) {
             {s.dishes.map(d => (
               <li key={d.id} className={`admin-dish ${d.removed ? 'removed' : d.inStock ? '' : 'out'}`}>
                 <VegMark veg={d.veg} />
-                <span className="dish-name">{d.name}</span>
+                <span className="dish-name">
+                  {d.name}
+                  {d.hot && <span className="flag hot">🔥 Hot</span>}
+                  {d.isNew && <span className="flag new">New</span>}
+                  <small className="sold">{d.sold} sold in {rules?.windowDays ?? 7} days</small>
+                </span>
+                {manager && !d.removed && (d.isNew
+                  ? <button className="link" onClick={() => change(d, { newDays: 0 })}>Clear New</button>
+                  : <button className="link" onClick={() => change(d, { newDays: rules?.newDays ?? 14 })}>Mark as New</button>)}
                 {manager && !d.removed && <PriceBox dish={d} onSave={price => change(d, { price })} />}
                 {!d.removed && (
                   <button className="switch" role="switch" aria-checked={d.inStock} aria-label={`${d.name} available`}
@@ -528,6 +549,47 @@ function MenuManager({ manager, onError }) {
         </section>
       ))}
     </div>
+  )
+}
+
+/** How "hot" is decided, and how long the New badge lasts. */
+function MenuRules({ rules, onSaved, onError }) {
+  const [form, setForm] = useState(rules)
+  const [message, setMessage] = useState('')
+  const [problem, setProblem] = useState('')
+  useEffect(() => setForm(rules), [rules])
+  const number = key => ({ type: 'number', min: 1, step: 1, value: form[key], required: true, onChange: e => setForm(f => ({ ...f, [key]: Number(e.target.value) })) })
+
+  async function save(event) {
+    event.preventDefault()
+    setMessage('')
+    setProblem('')
+    try {
+      await api('/staff/menu-rules', { method: 'PUT', body: form })
+      setMessage('Saved.')
+      onSaved()
+    } catch (err) {
+      if (err.status === 401) onError(err)
+      else setProblem(err.message)
+    }
+  }
+
+  return (
+    <details className="paper rules">
+      <summary>Hot items and New badge rules</summary>
+      <form onSubmit={save}>
+        <label className="check"><input type="checkbox" checked={form.hotEnabled} onChange={e => setForm(f => ({ ...f, hotEnabled: e.target.checked }))} /> Show the best sellers of each category first, marked Hot</label>
+        <div className="fields">
+          <label>Count the last (days) <input {...number('windowDays')} max={30} /></label>
+          <label>Hot after at least (sold) <input {...number('minSold')} max={1000} /></label>
+          <label>Hot dishes per category <input {...number('perSection')} max={10} /></label>
+          <label>New badge lasts (days) <input {...number('newDays')} max={60} /></label>
+        </div>
+        {message && <p className="notice" role="status">{message}</p>}
+        {problem && <p className="alert" role="alert">{problem}</p>}
+        <button className="btn sun small">Save rules</button>
+      </form>
+    </details>
   )
 }
 

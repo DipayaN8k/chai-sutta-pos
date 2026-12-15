@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS dishes (
   veg INTEGER NOT NULL,
   in_stock INTEGER NOT NULL DEFAULT 1,
   removed INTEGER NOT NULL DEFAULT 0,
-  sort INTEGER NOT NULL
+  sort INTEGER NOT NULL,
+  new_until INTEGER
 );
 CREATE TABLE IF NOT EXISTS addons (
   id INTEGER PRIMARY KEY,
@@ -113,6 +114,9 @@ export function openDb(path) {
   db.exec(SCHEMA)
   if (!db.prepare('PRAGMA table_info(staff)').all().some(c => c.name === 'must_change')) {
     db.exec('ALTER TABLE staff ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0')
+  }
+  if (!db.prepare('PRAGMA table_info(dishes)').all().some(c => c.name === 'new_until')) {
+    db.exec('ALTER TABLE dishes ADD COLUMN new_until INTEGER')
   }
   const orderColumns = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name)
   if (!orderColumns.includes('charges_paise')) db.exec('ALTER TABLE orders ADD COLUMN charges_paise INTEGER NOT NULL DEFAULT 0')

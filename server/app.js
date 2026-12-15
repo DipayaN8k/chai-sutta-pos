@@ -9,6 +9,7 @@ import { HttpError, fail } from './errors.js'
 import { MANAGERS, PAYMENT } from './roles.js'
 import { createHub } from './events.js'
 import { addDish, getMenu, updateDish } from './menu.js'
+import { createTrending, getRules, saveRules, soldByDish } from './trending.js'
 import * as bills from './bills.js'
 import { getBilling, publicBilling, saveBilling } from './billing.js'
 import * as orders from './orders.js'
@@ -28,6 +29,7 @@ export function createApp({ db, config, sendPush }) {
   const app = express()
   const push = createPush(db, config, sendPush)
   const hub = createHub(config.limits.streamsPerIp)
+  const trending = createTrending(db)
   const failedLogins = new Map()
   const dummyHash = hashPassword(randomToken()) // so unknown users take as long as real ones
 
@@ -118,7 +120,7 @@ export function createApp({ db, config, sendPush }) {
     })
   })
 
-  api.get('/menu', (req, res) => res.json(getMenu(db)))
+  api.get('/menu', (req, res) => res.json(getMenu(db, { sold: trending.sold() })))
 
   api.post('/orders', limiter(10 * 60_000, config.limits.ordersPer10Min), (req, res) => {
     const ordering = schedule.orderingStatus(db)
@@ -276,6 +278,7 @@ export function createApp({ db, config, sendPush }) {
   api.post('/staff/orders/:id/:action', signedIn(), (req, res) => {
     orders.expireStale(db, config)
     const hash = orders.moveOrder(db, req.staff, req.params.id, req.params.action, req.body)
+    if (['enable', 'cancel'].includes(req.params.action)) trending.invalidate() // sales just changed
     // Not awaited: a slow push service must not hold up the kitchen.
     if (req.params.action === 'ready') push.notifyReady(req.params.id).catch(err => console.error(err))
     if (['cancel', 'collected'].includes(req.params.action)) push.forget(req.params.id)
@@ -284,7 +287,18 @@ export function createApp({ db, config, sendPush }) {
     res.status(204).end()
   })
 
-  api.get('/staff/menu', signedIn(...MANAGERS), (req, res) => res.json(getMenu(db, { includeRemoved: true })))
+  api.get('/staff/menu', signedIn(...MANAGERS), (req, res) => {
+    res.json(getMenu(db, { includeRemoved: true, sold: soldByDish(db, Date.now(), getRules(db).windowDays) }))
+  })
+
+  api.get('/staff/menu-rules', signedIn(...MANAGERS), (req, res) => res.json(getRules(db)))
+
+  api.put('/staff/menu-rules', signedIn(...MANAGERS), (req, res) => {
+    saveRules(db, req.staff, req.body)
+    trending.invalidate()
+    tellAllMenu()
+    res.status(204).end()
+  })
 
   api.patch('/staff/dishes/:id', signedIn(...MANAGERS), (req, res) => {
     updateDish(db, req.staff, Number(req.params.id), req.body)

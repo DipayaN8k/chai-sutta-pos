@@ -13,6 +13,8 @@ import { generateRequestDetails } from 'web-push'
 import { strFromU8, unzipSync } from 'fflate'
 import { periodRange, salesStats, writeDueReports } from '../server/reports.js'
 import { priceOrder, taxLines } from '../shared/pricing.js'
+import { getRules, hotDishes, soldByDish } from '../server/trending.js'
+import { getMenu } from '../server/menu.js'
 import { orderingStatus, resetStock, writeSetting } from '../server/schedule.js'
 
 const password = 'correct-horse-battery'
@@ -810,5 +812,111 @@ describe('tax, charges and bills', () => {
     const res = await bill(await staffClient('boss'), '11111111-2222-3333-4444-555555555555')
     assert.equal(res.data.bill.totalPaise, 10500)
     assert.equal(res.data.bill.taxPercent, 5)
+  })
+})
+
+describe('last week sales, hot items and New badges', () => {
+  const orderOf = (own, id, day, status, lines) => {
+    own.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, guest_hash, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, 0, 0, 0, 'g', 1, 1)`).run(id, day, Math.floor(Math.random() * 1e6), status)
+    for (const [dishId, qty] of lines) {
+      own.prepare("INSERT INTO order_items (order_id, dish_id, name, addons, unit_paise, qty) VALUES (?, ?, 'x', '[]', 1000, ?)").run(id, dishId, qty)
+    }
+  }
+  const named = (own, name) => own.prepare('SELECT * FROM dishes WHERE name = ?').get(name)
+  const section = (menu, name) => menu.find(s => s.name === name).dishes
+
+  test('only the last 7 days of paid orders are counted', () => {
+    const own = openDb(':memory:')
+    const tea = named(own, 'Milk Tea').id
+    const now = at('2026-12-15T12:00:00')
+    orderOf(own, 'a', '2026-12-15', 'collected', [[tea, 2]])
+    orderOf(own, 'b', '2026-12-09', 'ready', [[tea, 3]]) // first day of the window
+    orderOf(own, 'c', '2026-12-08', 'collected', [[tea, 50]]) // too old
+    orderOf(own, 'd', '2026-12-14', 'awaiting_payment', [[tea, 50]])
+    orderOf(own, 'e', '2026-12-14', 'cancelled', [[tea, 50]])
+    assert.equal(soldByDish(own, now).get(tea), 5)
+    assert.equal(soldByDish(own, now, 30).get(tea), 55)
+  })
+
+  test('the best sellers of each category come first, with limits', () => {
+    const own = openDb(':memory:')
+    const now = at('2026-12-15T12:00:00')
+    // Hot Chai & Coffee: Milk Tea (menu position 1), Black Tea, Milk Coffee, Black Coffee.
+    const [milkTea, blackTea, milkCoffee, blackCoffee] = ['Milk Tea', 'Black Tea', 'Milk Coffee', 'Black Coffee'].map(n => named(own, n).id)
+    orderOf(own, 'a', '2026-12-14', 'collected', [[milkTea, 3], [blackTea, 10], [milkCoffee, 7], [blackCoffee, 2]])
+    const sold = soldByDish(own, now)
+    const ids = () => section(getMenu(own, { sold, now }), 'Hot chai & coffee').map(d => [d.name, d.hot])
+    assert.deepEqual(ids(), [['Black Tea', true], ['Milk Coffee', true], ['Milk Tea', true], ['Black Coffee', false]])
+
+    own.prepare('UPDATE dishes SET in_stock = 0 WHERE id = ?').run(blackTea)
+    assert.deepEqual(ids().map(x => x[0]), ['Milk Coffee', 'Milk Tea', 'Black Tea', 'Black Coffee'])
+    assert.equal(ids().find(x => x[0] === 'Black Tea')[1], false, 'a dish that is out of stock is not hot')
+    assert.deepEqual(hotDishes([{ id: 1, inStock: true, pricePaise: 100 }], new Map([[1, 2]]), { ...getRules(own), minSold: 3 }), [], 'below the minimum')
+    assert.deepEqual(hotDishes([{ id: 1, inStock: true, pricePaise: 100 }], new Map([[1, 9]]), { ...getRules(own), hotEnabled: false }), [], 'switched off')
+    const perSection = getRules(own).perSection
+    const crowded = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, inStock: true, pricePaise: 100 }))
+    assert.equal(hotDishes(crowded, new Map(crowded.map(d => [d.id, 10 + d.id])), getRules(own)).length, perSection)
+  })
+
+  test('customers get no sales figures; staff do', async () => {
+    const pub = (await client()('/api/menu')).data.flatMap(s => s.dishes)
+    assert.ok(pub.every(d => !('sold' in d) && 'hot' in d && 'isNew' in d))
+    const staff = (await (await staffClient('boss'))('/api/staff/menu')).data.flatMap(s => s.dishes)
+    assert.ok(staff.every(d => typeof d.sold === 'number'))
+  })
+
+  test('New badges are optional, expire, and can be set or cleared', async () => {
+    const boss = await staffClient('boss')
+    const section1 = db.prepare('SELECT id FROM sections LIMIT 1').get().id
+    const add = body => boss('/api/staff/dishes', { method: 'POST', body: { sectionId: section1, price: 50, ...body } })
+    const fresh = await add({ name: 'Brand New Dish', isNew: true, newDays: 3 })
+    const plain = await add({ name: 'Plain Dish' })
+    const dflt = await add({ name: 'Default Days Dish', isNew: true })
+    assert.equal(fresh.status, 201)
+    const flags = async () => Object.fromEntries((await client()('/api/menu')).data.flatMap(s => s.dishes).map(d => [d.name, d.isNew]))
+    assert.deepEqual([(await flags())['Brand New Dish'], (await flags())['Plain Dish'], (await flags())['Default Days Dish']], [true, false, true])
+    const days = id => Math.round((db.prepare('SELECT new_until FROM dishes WHERE id = ?').get(id).new_until - Date.now()) / 86_400_000)
+    assert.deepEqual([days(fresh.data.id), days(dflt.data.id)], [3, 14])
+
+    // It lapses on its own.
+    assert.equal(getMenu(db, { now: Date.now() + 4 * 86_400_000 }).flatMap(s => s.dishes).find(d => d.name === 'Brand New Dish').isNew, false)
+
+    const patch = (id, body) => boss(`/api/staff/dishes/${id}`, { method: 'PATCH', body })
+    assert.equal((await patch(plain.data.id, { newDays: 7 })).status, 204)
+    assert.equal((await flags())['Plain Dish'], true)
+    assert.equal((await patch(plain.data.id, { newDays: 0 })).status, 204)
+    assert.equal((await flags())['Plain Dish'], false)
+    for (const bad of [-1, 61, 1.5, 'x']) assert.equal((await patch(plain.data.id, { newDays: bad })).status, 400, String(bad))
+    assert.equal((await add({ name: 'Bad Days', isNew: true, newDays: 400 })).status, 400)
+  })
+
+  test('only owner and manager change the menu rules, and bad numbers are refused', async () => {
+    const rules = { hotEnabled: true, windowDays: 7, minSold: 3, perSection: 3, newDays: 14 }
+    for (const name of ['till', 'chef']) {
+      const who = await staffClient(name)
+      assert.equal((await who('/api/staff/menu-rules')).status, 403, name)
+      assert.equal((await who('/api/staff/menu-rules', { method: 'PUT', body: rules })).status, 403, name)
+    }
+    const boss = await staffClient('boss')
+    for (const bad of [{ windowDays: 0 }, { windowDays: 31 }, { minSold: 0 }, { perSection: 11 }, { newDays: 61 }, { minSold: 2.5 }, { windowDays: '7' }]) {
+      assert.equal((await boss('/api/staff/menu-rules', { method: 'PUT', body: { ...rules, ...bad } })).status, 400, JSON.stringify(bad))
+    }
+    assert.equal((await boss('/api/staff/menu-rules', { method: 'PUT', body: { ...rules, minSold: 5, hotEnabled: false } })).status, 204)
+    assert.deepEqual((await boss('/api/staff/menu-rules')).data, { ...rules, minSold: 5, hotEnabled: false })
+    assert.equal((await boss('/api/staff/menu-rules', { method: 'PUT', body: rules })).status, 204)
+  })
+
+  test('a confirmed order moves a dish up the list straight away', async () => {
+    const boss = await staffClient('boss')
+    const target = named(db, 'Chicken Steam Momo') // first dish of the Momo section
+    const last = named(db, 'Butter Garlic Chicken Momo')
+    const names = async () => section((await client()('/api/menu')).data, 'Momo').map(d => d.name)
+    assert.equal((await names())[0], 'Chicken Steam Momo')
+    const guest = client()
+    const { data } = await guest('/api/orders', order([{ dishId: last.id, qty: 5 }]))
+    await boss(`/api/staff/orders/${data.id}/enable`, { method: 'POST', body: { method: 'cash' } })
+    assert.equal((await names())[0], 'Butter Garlic Chicken Momo')
+    assert.ok(target)
   })
 })
