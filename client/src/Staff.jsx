@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Brand, Confirm, VegMark, useNow } from './ui.jsx'
+import { BillingSettings, Bills, ReceiptSheet } from './Billing.jsx'
 import SalesDashboard from './SalesDashboard.jsx'
 
 export default function Staff() {
@@ -187,8 +188,8 @@ function Dashboard({ me, onLogout }) {
   const manager = me.role === 'owner' || me.role === 'manager'
   const cashier = me.role === 'cashier'
   const cooks = manager || me.role === 'kitchen'
-  const tabs = manager ? ['Payments', 'Kitchen', 'Ready', 'Menu', 'Dashboard', 'Hours', 'QR']
-    : cashier ? ['Payments', 'Kitchen', 'Ready'] : ['Kitchen']
+  const tabs = manager ? ['Payments', 'Kitchen', 'Ready', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
+    : cashier ? ['Payments', 'Kitchen', 'Ready', 'Bills'] : ['Kitchen']
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
   const tabName = tab => (cashier && tab === 'Kitchen' ? 'In kitchen' : tab)
@@ -196,6 +197,8 @@ function Dashboard({ me, onLogout }) {
   const [orders, setOrders] = useState([])
   const [error, setError] = useState('')
   const [ask, setAsk] = useState(null)
+  const [receipt, setReceipt] = useState(null) // the order whose bill is open
+  const canBill = manager || cashier
   const seen = useRef(null)
 
   function handle(err) {
@@ -221,12 +224,15 @@ function Dashboard({ me, onLogout }) {
 
   async function move(order, action, body) {
     setError('')
+    let done = true
     try {
       await api(`/staff/orders/${order.id}/${action}`, { method: 'POST', body })
     } catch (err) {
+      done = false
       handle(err)
     }
     refresh()
+    return done
   }
 
   const by = status => orders.filter(o => o.status === status)
@@ -236,7 +242,8 @@ function Dashboard({ me, onLogout }) {
     title: `Received ${rupees(order.totalPaise)} by ${method === 'upi' ? 'UPI' : method}?`,
     text: `Token ${order.token} goes to the kitchen as soon as you confirm.`,
     yes: 'Yes, start cooking',
-    onYes: () => move(order, 'enable', { method }),
+    // Once payment is confirmed the bill is ready to print.
+    onYes: async () => { if (await move(order, 'enable', { method }) && canBill) setReceipt(order.id) },
   })
   const cancel = order => setAsk({
     title: `Cancel token ${order.token}?`,
@@ -285,10 +292,15 @@ function Dashboard({ me, onLogout }) {
           {cooks
             ? <button className="btn sun wide" onClick={() => move(o, 'ready')}>Mark ready</button>
             : <p className="waiting-note">Being cooked</p>}
+          {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
           {manager && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
         </>} />}
-        {tab === 'Ready' && <Tickets orders={by('ready')} empty="nothing waiting for pickup" since="updatedAt" actions={o =>
-          <button className="btn green wide" onClick={() => move(o, 'collected')}>Collected</button>} />}
+        {tab === 'Ready' && <Tickets orders={by('ready')} empty="nothing waiting for pickup" since="updatedAt" actions={o => <>
+          <button className="btn green wide" onClick={() => move(o, 'collected')}>Collected</button>
+          {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
+        </>} />}
+        {tab === 'Bills' && <Bills onError={handle} onPrint={setReceipt} />}
+        {tab === 'Billing' && <BillingSettings onError={handle} />}
         {tab === 'Menu' && <MenuManager manager={manager} onError={handle} />}
         {tab === 'Dashboard' && <SalesDashboard onError={handle} />}
         {tab === 'Hours' && <Hours onError={handle} />}
@@ -297,6 +309,7 @@ function Dashboard({ me, onLogout }) {
         {tab === 'Account' && <Account me={me} />}
       </main>
       <Confirm ask={ask} onClose={() => setAsk(null)} />
+      {receipt && <ReceiptSheet orderId={receipt} onClose={() => setReceipt(null)} onError={handle} />}
     </div>
   )
 }

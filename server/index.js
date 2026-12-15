@@ -10,5 +10,4 @@ app.listen(config.port, config.host, error => {
   if (error) throw error
   console.log(`POS running on http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`)
   if (!config.upiId) console.log('UPI_ID is not set: customers will only be offered "Pay at counter".')
-  if (!config.taxPercent) console.log('TAX_PERCENT is 0: no tax is added to bills.')
 })

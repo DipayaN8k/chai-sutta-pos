@@ -12,6 +12,7 @@ import { createECDH, randomBytes, scryptSync } from 'node:crypto'
 import { generateRequestDetails } from 'web-push'
 import { strFromU8, unzipSync } from 'fflate'
 import { periodRange, salesStats, writeDueReports } from '../server/reports.js'
+import { priceOrder, taxLines } from '../shared/pricing.js'
 import { orderingStatus, resetStock, writeSetting } from '../server/schedule.js'
 
 const password = 'correct-horse-battery'
@@ -57,7 +58,7 @@ const one = name => [{ dishId: dish(name).id, qty: 1 }]
 
 before(async () => {
   db = openDb(':memory:')
-  const config = loadConfig({ UPI_ID: 'cafe@testbank', TAX_PERCENT: '5' })
+  const config = loadConfig({ UPI_ID: 'cafe@testbank' })
   config.limits.loginsPer15Min = 1000
   config.limits.ordersPer10Min = 1000
   const sendPush = async (subscription, payload, options) => pushed.push({ subscription, payload, options })
@@ -700,4 +701,114 @@ test('a database without the cashier role is upgraded and keeps its users', () =
   assert.equal(upgraded.prepare("SELECT must_change FROM staff WHERE username = 'temp'").get().must_change, 1)
   upgraded.close()
   rmSync(dir, { recursive: true, force: true })
+})
+
+describe('tax, charges and bills', () => {
+  const settings = (who, body) => who('/api/staff/billing', { method: 'PUT', body })
+  const current = async who => (await who('/api/staff/billing')).data
+  const bill = (who, id) => who(`/api/staff/orders/${id}/bill`)
+
+  test('the price rules add charges and tax in the right order', () => {
+    const billing = {
+      taxPercent: 5,
+      charges: [
+        { id: 'a', name: 'Packaging', kind: 'fixed', value: 10, taxable: true, enabled: true },
+        { id: 'b', name: 'Service', kind: 'percent', value: 10, taxable: false, enabled: true },
+        { id: 'c', name: 'Off', kind: 'fixed', value: 99, taxable: true, enabled: false },
+      ],
+    }
+    const price = priceOrder(20000, billing)
+    assert.deepEqual(price.charges.map(c => c.amountPaise), [1000, 2000])
+    assert.equal(price.taxBasePaise, 21000, 'only the taxed charge is taxed')
+    assert.equal(price.taxPaise, 1050)
+    assert.equal(price.totalPaise, 20000 + 3000 + 1050)
+    const [cgst, sgst] = taxLines(1051, { taxName: 'GST', taxPercent: 5, splitGst: true })
+    assert.deepEqual([cgst.name, cgst.percent, cgst.paise + sgst.paise], ['CGST', 2.5, 1051])
+    assert.equal(taxLines(0, { taxName: 'GST', taxPercent: 0, splitGst: true }).length, 0)
+  })
+
+  test('only owner and manager change billing settings, and bad input is refused', async () => {
+    const base = await current(await staffClient('boss'))
+    for (const name of ['till', 'chef']) {
+      const who = await staffClient(name)
+      assert.equal((await who('/api/staff/billing')).status, 403, name)
+      assert.equal((await settings(who, base)).status, 403, name)
+    }
+    const boss = await staffClient('boss')
+    const bad = [
+      { ...base, taxPercent: 80 }, { ...base, taxPercent: -1 }, { ...base, taxName: '' },
+      { ...base, charges: [{ name: 'x', kind: 'fixed', value: 0 }] },
+      { ...base, charges: [{ name: 'x', kind: 'fixed', value: 5 }, { name: '', kind: 'fixed', value: 5 }] },
+      { ...base, charges: [{ name: 'x', kind: 'weird', value: 5 }] },
+      { ...base, charges: Array(11).fill({ name: 'x', kind: 'fixed', value: 5 }) },
+      { ...base, business: { ...base.business, gstin: 'BAD' } },
+      { ...base, business: { ...base.business, fssai: '123' } },
+      { ...base, business: { ...base.business, name: '' } },
+    ]
+    for (const body of bad) assert.equal((await settings(boss, body)).status, 400, JSON.stringify(body).slice(0, 80))
+  })
+
+  test('an order is priced with the settings, and its bill is saved and never changes', async () => {
+    const boss = await staffClient('boss')
+    const till = await staffClient('till')
+    const base = await current(boss)
+    const set = { ...base, taxPercent: 5, charges: [{ name: 'Packaging', kind: 'fixed', value: 10, taxable: true, enabled: true }], business: { ...base.business, name: 'Test Cafe', gstin: '19ABCDE1234F1Z5' } }
+    assert.equal((await settings(boss, set)).status, 204)
+    assert.deepEqual((await client()('/api/config')).data.billing.charges.map(c => c.name), ['Packaging'])
+
+    const guest = client()
+    const { data } = await guest('/api/orders', order([{ dishId: dish('Black Tea').id, qty: 3 }])) // 3 x 10 = 30
+    const mine = (await guest('/api/orders/mine')).data[0]
+    assert.equal(mine.subtotalPaise, 3000)
+    assert.equal(mine.chargesPaise, 1000)
+    assert.equal(mine.taxPaise, 200) // 5% of 40
+    assert.equal(mine.totalPaise, 4200)
+    assert.match(mine.upi, /am=42\.00/, 'the customer pays the full amount')
+
+    assert.equal((await bill(till, data.id)).status, 409, 'no bill before payment')
+    // Settings change after the order was placed.
+    assert.equal((await settings(boss, { ...set, taxPercent: 12, charges: [] })).status, 204)
+    assert.equal((await till(`/api/staff/orders/${data.id}/enable`, { method: 'POST', body: { method: 'cash' } })).status, 204)
+
+    const first = (await bill(till, data.id)).data
+    assert.equal(first.bill.totalPaise, 4200, 'the bill matches what the customer was shown')
+    assert.equal(first.bill.token, mine.token)
+    assert.deepEqual(first.bill.charges.map(c => [c.name, c.amountPaise]), [['Packaging', 1000]])
+    assert.deepEqual(first.bill.taxLines.map(t => [t.name, t.paise]), [['CGST', 100], ['SGST', 100]])
+    assert.equal(first.bill.business.name, 'Test Cafe')
+    assert.equal(first.bill.cashier, 'till')
+    assert.equal(first.printed, 0)
+
+    // The bill is saved as JSON in the database.
+    const row = db.prepare('SELECT data FROM bills WHERE order_id = ?').get(data.id)
+    assert.equal(JSON.parse(row.data).billNo, first.bill.billNo)
+
+    // Later changes do not touch it, and a print is counted.
+    await settings(boss, { ...set, business: { ...set.business, name: 'Renamed' } })
+    assert.equal((await bill(till, data.id)).data.bill.business.name, 'Test Cafe')
+    assert.equal((await till(`/api/staff/orders/${data.id}/bill/printed`, { method: 'POST' })).data.copy, 1)
+    assert.equal((await bill(till, data.id)).data.printed, 1)
+    assert.ok((await till('/api/staff/bills')).data.bills.some(b => b.id === data.id && b.printed === 1))
+    assert.equal((await settings(boss, base)).status, 204)
+  })
+
+  test('the kitchen cannot see bills; a stranger cannot either', async () => {
+    const chef = await staffClient('chef')
+    const { data } = await client()('/api/orders', order(one('Black Tea')))
+    for (const path of [`/api/staff/orders/${data.id}/bill`, '/api/staff/bills']) {
+      assert.equal((await chef(path)).status, 403, path)
+      assert.equal((await client()(path)).status, 401, path)
+    }
+    assert.equal((await chef(`/api/staff/orders/${data.id}/bill/printed`, { method: 'POST' })).status, 403)
+    assert.equal((await (await staffClient('boss'))(`/api/staff/orders/${data.id}/bill`)).status, 409)
+  })
+
+  test('an order paid before bills existed still gets a bill', async () => {
+    db.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, paid_method, paid_at, paid_by, guest_hash, created_at, updated_at)
+                VALUES ('11111111-2222-3333-4444-555555555555', '2026-01-01', 1, 'collected', 10000, 500, 10500, 'upi', 1, 'old', 'g', 1, 1)`).run()
+    db.prepare(`INSERT INTO order_items (order_id, dish_id, name, addons, unit_paise, qty) VALUES ('11111111-2222-3333-4444-555555555555', 1, 'Old Dish', '[]', 10000, 1)`).run()
+    const res = await bill(await staffClient('boss'), '11111111-2222-3333-4444-555555555555')
+    assert.equal(res.data.bill.totalPaise, 10500)
+    assert.equal(res.data.bill.taxPercent, 5)
+  })
 })

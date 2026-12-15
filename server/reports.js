@@ -34,7 +34,8 @@ export const fileName = (period, from, to) => `report-${period}-${from}${from ==
 function figures(db, from, to) {
   const inRange = 'day BETWEEN ? AND ?'
   return {
-    totals: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(tax_paise),0) AS tax
+    totals: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(tax_paise),0) AS tax,
+                                COALESCE(SUM(charges_paise),0) AS charges
                         FROM orders WHERE ${inRange} AND ${PAID}`).get(from, to),
     methods: db.prepare(`SELECT paid_method AS m, COUNT(*) AS n, SUM(total_paise) AS total
                          FROM orders WHERE ${inRange} AND ${PAID} GROUP BY paid_method`).all(from, to),
@@ -107,6 +108,7 @@ export function buildReport(db, from, to) {
         [`${from} to ${to}`],
         ['Paid orders (takings)', totals.n, money(totals.total)],
         ['Tax included in takings', null, money(totals.tax)],
+        ['Extra charges included in takings', null, money(totals.charges)],
         ['Average order', null, money(totals.n ? Math.round(totals.total / totals.n) : 0)],
         ...methods.map(m => [`Paid by ${METHOD[m.m]}`, m.n, money(m.total)]),
         ['Cancelled after payment (check refunds)', lost.n, money(lost.total)],
@@ -116,16 +118,16 @@ export function buildReport(db, from, to) {
     { name: 'By day', widths: [14, 12, 16], rows: [['Date', 'Orders', 'Takings (Rs)'], ...days.map(d => [d.day, d.n, money(d.total)])] },
     { name: 'Dishes', widths: [42, 10, 20], rows: [['Dish', 'Sold', 'Sales before tax (Rs)'], ...dishes.map(d => [d.name, d.qty, money(d.sales)])] },
     {
-      name: 'Orders', widths: [12, 8, 12, 8, 12, 8, 60, 14, 10, 14, 18],
+      name: 'Orders', widths: [12, 8, 12, 8, 12, 8, 60, 14, 14, 10, 14, 18],
       rows: [
-        ['Date', 'Token', 'Order ID', 'Time', 'Status', 'Paid by', 'Items', 'Subtotal (Rs)', 'Tax (Rs)', 'Total (Rs)', 'Confirmed by'],
+        ['Date', 'Token', 'Order ID', 'Time', 'Status', 'Paid by', 'Items', 'Subtotal (Rs)', 'Charges (Rs)', 'Tax (Rs)', 'Total (Rs)', 'Confirmed by'],
         ...orders.map(o => [
           o.day, o.token, o.id.slice(0, 8).toUpperCase(), time(o.created_at), o.status, METHOD[o.paid_method],
           items.all(o.id).map(i => {
             const addons = JSON.parse(i.addons)
             return `${i.qty} x ${i.name}${addons.length ? ` (${addons.join(', ')})` : ''}`
           }).join('; '),
-          money(o.subtotal_paise), money(o.tax_paise), money(o.total_paise), o.paid_by,
+          money(o.subtotal_paise), money(o.charges_paise), money(o.tax_paise), money(o.total_paise), o.paid_by,
         ]),
       ],
     },

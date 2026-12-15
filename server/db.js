@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS orders (
   status TEXT NOT NULL CHECK (status IN ('awaiting_payment','cooking','ready','collected','cancelled','expired')),
   subtotal_paise INTEGER NOT NULL,
   tax_paise INTEGER NOT NULL,
+  charges_paise INTEGER NOT NULL DEFAULT 0,
+  pricing TEXT,
   total_paise INTEGER NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   pay_choice TEXT,
@@ -88,6 +90,13 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (order_id, endpoint)
 );
+CREATE TABLE IF NOT EXISTS bills (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  number INTEGER NOT NULL UNIQUE,
+  data TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  printed INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,
@@ -105,6 +114,9 @@ export function openDb(path) {
   if (!db.prepare('PRAGMA table_info(staff)').all().some(c => c.name === 'must_change')) {
     db.exec('ALTER TABLE staff ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0')
   }
+  const orderColumns = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name)
+  if (!orderColumns.includes('charges_paise')) db.exec('ALTER TABLE orders ADD COLUMN charges_paise INTEGER NOT NULL DEFAULT 0')
+  if (!orderColumns.includes('pricing')) db.exec('ALTER TABLE orders ADD COLUMN pricing TEXT')
   allowNewRoles(db)
   if (db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n === 0) seedMenu(db)
   return db

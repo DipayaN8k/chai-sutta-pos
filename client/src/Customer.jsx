@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { priceOrder } from '../../shared/pricing.js'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
 import Alerts from './Alerts.jsx'
@@ -46,7 +47,7 @@ function loadCart() {
 
 export default function Customer() {
   const [menu, setMenu] = useState(null)
-  const [config, setConfig] = useState({ taxPercent: 0, expiryMinutes: 15, ordering: { open: true } })
+  const [config, setConfig] = useState({ expiryMinutes: 15, ordering: { open: true }, billing: { taxName: 'GST', taxPercent: 0, charges: [] } })
   const [orders, setOrders] = useState([])
   const [cart, setCart] = useState(loadCart)
   const [view, setView] = useState('menu')
@@ -151,9 +152,9 @@ export default function Customer() {
       {view === 'menu'
         ? <>
             {!config.ordering.open && <p className="closed-banner" role="status">{config.ordering.message}</p>}
-            <Menu menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={config.ordering.open} taxed={config.taxPercent > 0} />
+            <Menu menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={config.ordering.open} taxed={config.billing.taxPercent > 0 || config.billing.charges.length > 0} />
             {config.ordering.open && lines.length > 0 &&
-              <Cart lines={lines} taxPercent={config.taxPercent} onChange={change} onPlace={placeOrder} />}
+              <Cart lines={lines} billing={config.billing} onChange={change} onPlace={placeOrder} />}
           </>
         : <main className="orders">
             {orders.length === 0 && (
@@ -296,19 +297,19 @@ function AddonPicker({ dish, addons, onAdd, onClose }) {
   )
 }
 
-function Cart({ lines, taxPercent, onChange, onPlace }) {
+function Cart({ lines, billing, onChange, onPlace }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   const subtotal = lines.reduce((sum, l) => sum + l.unit * l.qty, 0)
-  const tax = Math.round(subtotal * taxPercent / 100)
+  const price = priceOrder(subtotal, billing) // the same rules the server uses
   const count = lines.reduce((sum, l) => sum + l.qty, 0)
   const blocked = lines.some(l => !l.ok)
 
   return (
     <>
       <button className="cart-bar" onClick={() => setOpen(true)}>
-        <span><b>{count}</b> item{count === 1 ? '' : 's'} · {rupees(subtotal + tax)}</span>
+        <span><b>{count}</b> item{count === 1 ? '' : 's'} · {rupees(price.totalPaise)}</span>
         <span>View order →</span>
       </button>
       {open && (
@@ -334,8 +335,9 @@ function Cart({ lines, taxPercent, onChange, onPlace }) {
             value={note} onChange={e => setNote(e.target.value)} />
           <dl className="bill">
             <div><dt>Subtotal</dt><dd>{rupees(subtotal)}</dd></div>
-            {taxPercent > 0 && <div><dt>Tax ({taxPercent}%)</dt><dd>{rupees(tax)}</dd></div>}
-            <div className="grand"><dt>Total</dt><dd>{rupees(subtotal + tax)}</dd></div>
+            {price.charges.map(ch => <div key={ch.id || ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
+            {price.taxPaise > 0 && <div><dt>{billing.taxName} ({+billing.taxPercent.toFixed(2)}%)</dt><dd>{rupees(price.taxPaise)}</dd></div>}
+            <div className="grand"><dt>Total</dt><dd>{rupees(price.totalPaise)}</dd></div>
           </dl>
           <div className="sheet-actions">
             <button className="btn" onClick={() => setOpen(false)}>Add more</button>
@@ -406,7 +408,8 @@ function OrderCard({ order, config, refresh, onError }) {
         </ul>
         {order.note && <p className="section-note">Note: {order.note}</p>}
         <dl className="bill">
-          {order.taxPaise > 0 && <div><dt>Tax</dt><dd>{rupees(order.taxPaise)}</dd></div>}
+          {order.charges.map(ch => <div key={ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
+          {order.taxPaise > 0 && <div><dt>Tax{order.taxPercent ? ` (${+order.taxPercent.toFixed(2)}%)` : ''}</dt><dd>{rupees(order.taxPaise)}</dd></div>}
           <div className="grand"><dt>Total</dt><dd>{rupees(order.totalPaise)}</dd></div>
         </dl>
         <p className="fine">Order ID {order.shortId}{awaiting && ` · expires in about ${minutesLeft} min`}</p>

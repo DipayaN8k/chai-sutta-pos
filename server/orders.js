@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
+import { createBill } from './bills.js'
+import { getBilling } from './billing.js'
+import { priceOrder } from '../shared/pricing.js'
 import { COOKING, MANAGERS, PAYMENT } from './roles.js'
 
 export const LIMITS = { lines: 30, qty: 20, note: 200, unpaidPerGuest: 3 }
@@ -64,16 +67,23 @@ export function placeOrder(db, config, guestHash, body) {
     })
 
     const subtotal = lines.reduce((sum, l) => sum + l.unit * l.qty, 0)
-    const tax = Math.round(subtotal * config.taxPercent / 100)
+    const billing = getBilling(db)
+    const price = priceOrder(subtotal, billing)
     const now = Date.now()
     const day = today(now)
     const token = db.prepare('SELECT COALESCE(MAX(token), 0) + 1 AS n FROM orders WHERE day = ?').get(day).n
     const id = randomUUID()
 
-    db.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, total_paise, note,
+    // The tax and charges in force now are saved with the order, so changing them later
+    // never alters an order that is already waiting for payment.
+    const pricing = JSON.stringify({
+      taxName: billing.taxName, taxPercent: billing.taxPercent, splitGst: billing.splitGst,
+      charges: price.charges.map(({ name, amountPaise, taxable }) => ({ name, amountPaise, taxable })),
+    })
+    db.prepare(`INSERT INTO orders (id, day, token, status, subtotal_paise, tax_paise, charges_paise, pricing, total_paise, note,
                                     guest_hash, created_at, updated_at)
-                VALUES (?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, day, token, subtotal, tax, subtotal + tax, note, guestHash, now, now)
+                VALUES (?, ?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, day, token, subtotal, price.taxPaise, price.chargesPaise, pricing, price.totalPaise, note, guestHash, now, now)
     const insert = db.prepare('INSERT INTO order_items (order_id, dish_id, name, addons, unit_paise, qty) VALUES (?, ?, ?, ?, ?, ?)')
     for (const l of lines) insert.run(id, l.dishId, l.name, JSON.stringify(l.addons), l.unit, l.qty)
     return id
@@ -90,6 +100,9 @@ function withItems(db, rows) {
     status: o.status,
     subtotalPaise: o.subtotal_paise,
     taxPaise: o.tax_paise,
+    chargesPaise: o.charges_paise,
+    charges: o.pricing ? JSON.parse(o.pricing).charges.map(c => ({ name: c.name, amountPaise: c.amountPaise })) : [],
+    taxPercent: o.pricing ? JSON.parse(o.pricing).taxPercent : 0,
     totalPaise: o.total_paise,
     note: o.note,
     payChoice: o.pay_choice,
@@ -169,6 +182,8 @@ export function moveOrder(db, staff, id, action, body = {}) {
       if (order.status === 'expired' && now - order.created_at > REVIVE_MS) fail(409, 'This order is too old. Ask the customer to order again.')
       db.prepare('UPDATE orders SET status = ?, paid_method = ?, paid_at = ?, paid_by = ?, updated_at = ? WHERE id = ?')
         .run(move.to, body.method, now, staff.username, now, id)
+      // The bill is made here, from the figures the customer was shown, and kept as JSON.
+      createBill(db, { ...order, paid_method: body.method, paid_by: staff.username }, now)
     } else {
       db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(move.to, now, id)
     }
