@@ -189,8 +189,8 @@ function Dashboard({ me, onLogout }) {
   const manager = me.role === 'owner' || me.role === 'manager'
   const cashier = me.role === 'cashier'
   const cooks = manager || me.role === 'kitchen'
-  const tabs = manager ? ['Payments', 'New order', 'Kitchen', 'Ready', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
-    : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Bills'] : ['Kitchen']
+  const tabs = manager ? ['Payments', 'New order', 'Kitchen', 'Ready', 'Delivered', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
+    : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'] : ['Kitchen', 'Delivered']
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
   const tabName = tab => (cashier && tab === 'Kitchen' ? 'In kitchen' : tab)
@@ -248,6 +248,12 @@ function Dashboard({ me, onLogout }) {
     // Once payment is confirmed the bill is ready to print.
     onYes: async () => { if (await move(order, 'enable', { method }) && canBill) setReceipt(order.id) },
   })
+  const markReady = order => setAsk({
+    title: `Token ${order.token} is ready?`,
+    text: 'The customer is told to collect it, and the cashier sees it under Ready.',
+    yes: 'Yes, it is ready',
+    onYes: () => move(order, 'ready'),
+  })
   const cancel = order => setAsk({
     title: `Cancel token ${order.token}?`,
     text: order.status === 'awaiting_payment' ? '' : 'This order is already paid. Cancelling does not refund the money.',
@@ -298,7 +304,7 @@ function Dashboard({ me, onLogout }) {
         {tab === 'New order' && <Counter orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
         {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="nothing on the stove" since="updatedAt" lateAfter={15} actions={o => <>
           {cooks
-            ? <button className="btn sun wide" onClick={() => move(o, 'ready')}>Mark ready</button>
+            ? <button className="btn sun wide" onClick={() => markReady(o)}>Mark ready</button>
             : <p className="waiting-note">Being cooked</p>}
           {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
           {manager && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
@@ -307,6 +313,7 @@ function Dashboard({ me, onLogout }) {
           <button className="btn green wide" onClick={() => move(o, 'collected')}>Collected</button>
           {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
         </>} />}
+        {tab === 'Delivered' && <Delivered orders={by('collected')} />}
         {tab === 'Bills' && <Bills onError={handle} onPrint={setReceipt} />}
         {tab === 'Billing' && <BillingSettings onError={handle} />}
         {tab === 'Menu' && <MenuManager manager={manager} onError={handle} />}
@@ -413,12 +420,36 @@ function Users({ onError }) {
   )
 }
 
+/** Handed-over orders, newest first, each with the time it was handed over. */
+function Delivered({ orders }) {
+  const list = [...orders].sort((a, b) => b.deliveredAt - a.deliveredAt)
+  if (!list.length) return <div className="empty"><p className="hand">nothing handed over yet</p></div>
+  return (
+    <>
+      <p className="hint">Orders handed over in the last 24 hours, newest first.</p>
+      <ul className="delivered paper">
+        {list.map(o => (
+          <li key={o.id}>
+            <b className="delivered-token">Token {o.token}</b>
+            <span className="delivered-items">{o.items.map(i => `${i.qty}× ${i.name}`).join(', ')}</span>
+            <span className="delivered-time">Delivered at {clockTime(o.deliveredAt)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+const clockTime = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false })
+
 function Tickets({ orders, empty, actions, showMoney, since, lateAfter }) {
   const now = useNow()
   if (!orders.length) return empty ? <div className="empty"><p className="hand">{empty}</p></div> : null
+  // Newest first, by the time this screen counts from.
+  const list = [...orders].sort((a, b) => b[since] - a[since])
   return (
     <div className="tickets">
-      {orders.map(o => {
+      {list.map(o => {
         const minutes = Math.max(0, Math.floor((now - o[since]) / 60_000))
         return (
           <article key={o.id} className={`ticket paper ${o.status} ${lateAfter && minutes >= lateAfter ? 'late' : ''}`}>
