@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Minus, Plus } from 'lucide-react'
 import { rupees } from './lib.js'
 
 export function Brand({ sub }) {
@@ -14,18 +15,27 @@ export function Brand({ sub }) {
   )
 }
 
-/** A panel that slides up on phones and sits centred on larger screens. */
 export function Sheet({ label, onClose, children }) {
+  const ref = useRef(null)
   useEffect(() => {
-    const onKey = event => event.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
   return (
-    <div className="overlay" onClick={event => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={label}>{children}</div>
-    </div>
+    <dialog ref={ref} aria-label={label} onCancel={e => { e.preventDefault(); onClose() }}
+      onClick={event => event.target === event.currentTarget && onClose()}>
+      <div className="sheet">{children}</div>
+    </dialog>
   )
+}
+
+export function Quantity({ name, qty, onChange }) {
+  return <div className="stepper">
+    <button aria-label={`One less ${name}`} onClick={() => onChange(-1)}><Minus size={18} /></button>
+    <span aria-live="polite">{qty}</span>
+    <button aria-label={`One more ${name}`} disabled={qty >= 20} onClick={() => onChange(1)}><Plus size={18} /></button>
+  </div>
 }
 
 export function Confirm({ ask, onClose }) {
@@ -36,7 +46,7 @@ export function Confirm({ ask, onClose }) {
       {ask.text && <p className="confirm-text">{ask.text}</p>}
       <div className="sheet-actions">
         <button className="btn" onClick={onClose}>Go back</button>
-        <button className={`btn ${ask.danger ? 'danger' : 'sun'}`} autoFocus onClick={() => { onClose(); ask.onYes() }}>{ask.yes}</button>
+        <button className={`btn ${ask.danger ? 'danger' : 'sun'}`} onClick={() => { onClose(); ask.onYes() }}>{ask.yes}</button>
       </div>
     </Sheet>
   )
@@ -62,7 +72,7 @@ export function AddonPicker({ dish, addons, onAdd, onClose }) {
   const extra = addons.filter(a => chosen.includes(a.id)).reduce((sum, a) => sum + a.pricePaise, 0)
   return (
     <Sheet label={`Add-ons for ${dish.name}`} onClose={onClose}>
-      <p className="hand">make it yours</p>
+      <p className="hand">Optional extras</p>
       <h3>{dish.name}</h3>
       {addons.map(a => (
         <label key={a.id} className={`choice ${chosen.includes(a.id) ? 'on' : ''}`}>

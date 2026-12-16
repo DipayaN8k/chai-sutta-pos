@@ -2,39 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { priceOrder } from '../../shared/pricing.js'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
-import { AddonPicker, Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
+import { Brand, Confirm, Quantity, Sheet, useNow } from './ui.jsx'
+import { ArrowLeft, MapPin, ReceiptText, ShoppingBag, X } from 'lucide-react'
+import Catalogue from './Catalogue.jsx'
 import Alerts from './Alerts.jsx'
 
 const ACTIVE = ['awaiting_payment', 'cooking', 'ready']
 const CART_KEY = 'csc-cart'
-
-// The handwritten line, caption and photos for each page. The photos are from the
-// cafe's website and only illustrate the kind of food. The first one is the large one.
-const PAGE_ART = {
-  'Chai & Coffee': ['hot and fresh', 'chai, in kulhads', ['drink-kulhads', 'drink-kesar-chai']],
-  'Cold Drinks': ['iced, fizzy and thick', 'thick shakes', ['drink-kitkat-shake', 'drink-mojito']],
-  'Sandwiches, Wraps & Burgers': ['grilled and stuffed', 'straight off the grill', ['food-sandwich', 'food-sandwich-popcorn']],
-  'Pizza & Garlic Bread': ['six inches of cheese', 'fresh from the oven', ['food-pizza-sausage', 'food-pizza-paneer']],
-  'Momo & Fried': ['steamed, fried, crispy', 'from the steamer', ['food-steam-momo', 'food-fried-momo', 'food-chicken-strips']],
-  'Saucy Starters': ['wok-hot and saucy', 'chilli chicken', ['food-chilli-chicken-dry', 'food-chilli-chicken']],
-  'Bao & Pasta': ['soft bao, saucy pasta', 'bao-khao!', ['food-bao', 'food-pasta-alfredo', 'food-bao-2']],
-  'Maggi, Wai Wai & Dessert': ['make your own, then something sweet', 'save room', ['food-brownie', 'food-sizzling-brownie']],
-}
-
-function PagePhotos({ caption, photos }) {
-  const [main, ...rest] = photos
-  return (
-    <div className="photos">
-      <figure>
-        <img src={`/img/${main}.jpg`} alt={caption} loading="lazy" decoding="async" />
-        <figcaption className="hand">{caption}</figcaption>
-      </figure>
-      <div className="thumbs">
-        {rest.map(name => <img key={name} src={`/img/${name}.jpg`} alt="" loading="lazy" decoding="async" />)}
-      </div>
-    </div>
-  )
-}
 
 function loadCart() {
   try {
@@ -50,6 +24,7 @@ export default function Customer() {
   const [config, setConfig] = useState({ expiryMinutes: 15, ordering: { open: true }, billing: { taxName: 'GST', taxPercent: 0, charges: [] } })
   const [orders, setOrders] = useState([])
   const [cart, setCart] = useState(loadCart)
+  const [open, setOpen] = useState(false)
   const [view, setView] = useState('menu')
   const [error, setError] = useState('')
   const seen = useRef(null)
@@ -63,7 +38,9 @@ export default function Customer() {
       // Alert when an order of ours turns ready.
       if (seen.current && nextOrders.some(o => o.status === 'ready' && seen.current[o.id] !== 'ready')) {
         beep()
+        setOpen(false)
         setView('orders')
+        window.scrollTo(0, 0)
       }
       if (!seen.current && nextOrders.some(o => ACTIVE.includes(o.status))) setView('orders')
       seen.current = Object.fromEntries(nextOrders.map(o => [o.id, o.status]))
@@ -124,6 +101,7 @@ export default function Customer() {
     setError('')
     try {
       await api('/orders', { method: 'POST', body: { note, items: cart.map(({ dishId, addonIds, qty }) => ({ dishId, addonIds, qty })) } })
+      setOpen(false)
       setCart([])
       setView('orders')
       await refresh()
@@ -135,31 +113,66 @@ export default function Customer() {
   }
 
   const activeCount = orders.filter(o => ACTIVE.includes(o.status)).length
+  const count = lines.reduce((n, line) => n + line.qty, 0)
   const show = next => { setView(next); window.scrollTo(0, 0) }
+  const ordering = config.ordering.open
+  const { taxPercent, taxName, charges } = config.billing
+  const extras = [
+    taxPercent > 0 && `${+taxPercent.toFixed(2)}% ${taxName}`,
+    charges.some(ch => ch.enabled !== false && ch.value > 0) && 'fees',
+  ].filter(Boolean).join(' + ')
 
   return (
     <div className="customer" onClick={unlockSound}>
-      <header className="topbar">
-        <Brand />
-        <nav className="seg" aria-label="Sections">
-          <button className={view === 'menu' ? 'on' : ''} onClick={() => show('menu')}>Menu</button>
-          <button className={view === 'orders' ? 'on' : ''} onClick={() => show('orders')}>
-            My orders{activeCount > 0 && <span className="count">{activeCount}</span>}
-          </button>
-        </nav>
+      <header className="store-header">
+        <div className="wrap">
+          <Brand />
+          <nav aria-label="Order navigation">
+            {view === 'menu'
+              ? <button className="my-orders" onClick={() => show('orders')}>
+                  <ReceiptText size={20} /> <span>My orders</span>{activeCount > 0 && <b className="count">{activeCount}</b>}
+                </button>
+              : <button className="my-orders" onClick={() => show('menu')}><ArrowLeft size={20} /> Menu</button>}
+            <button className="btn cart-button" aria-label={`Cart, ${count} ${count === 1 ? 'item' : 'items'}`} onClick={() => { setView('menu'); setOpen(true) }}>
+              <ShoppingBag size={19} /> <span>Cart</span> <b className="count">{count}</b>
+            </button>
+          </nav>
+        </div>
       </header>
-      {error && <p className="alert" role="alert">{error}</p>}
+      {error && !open && <p className="alert" role="alert">{error}</p>}
       {view === 'menu'
-        ? <>
-            {!config.ordering.open && <p className="closed-banner" role="status">{config.ordering.message}</p>}
-            <Menu menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={config.ordering.open} taxed={config.billing.taxPercent > 0 || config.billing.charges.length > 0} />
-            {config.ordering.open && lines.length > 0 &&
-              <Cart lines={lines} billing={config.billing} onChange={change} onPlace={placeOrder} />}
-          </>
+        ? <main className="storefront">
+            <section className="hero">
+              <div className="wrap">
+                <div className="hero-copy">
+                  <p className="location"><MapPin size={16} /> Garia, Kolkata</p>
+                  <h1>Takeaway <em>Menu
+                    <svg viewBox="0 0 200 20" fill="currentColor" aria-hidden="true">
+                      <path d="M1 14Q87 -4 196 7Q200 10 195 11Q85 6 6 19Z" />
+                      <path d="M26 18Q87 9 154 13Q157 14 152 15Q88 13 30 20Z" />
+                    </svg>
+                  </em></h1>
+                  <p className="pickup">Order here and pick up at the counter.</p>
+                </div>
+                <img className="hero-scene" src="/img/kolkata-chai.webp" fetchPriority="high"
+                  alt="A steaming clay cup of chai and biscuits beside a yellow Kolkata taxi and Howrah Bridge" />
+              </div>
+            </section>
+            <div className="wrap">
+              {!ordering && <p className="closed-banner" role="status">{config.ordering.message}</p>}
+              <Catalogue menu={menu} cart={cart} onAdd={add} onChange={change} canOrder={ordering}
+                extras={extras} />
+              <p className="fine">Images are illustrative. Final totals are shown in your cart.</p>
+            </div>
+            <Cart lines={lines} billing={config.billing} onChange={change} onPlace={placeOrder}
+              open={open} setOpen={setOpen} error={error} ordering={config.ordering} />
+          </main>
         : <main className="orders">
+            <h1>My orders</h1>
             {orders.length === 0 && (
-              <div className="empty">
-                <p className="hand">nothing brewing yet</p>
+              <div className="empty paper">
+                <ReceiptText size={36} />
+                <h3>No orders yet</h3>
                 <button className="btn sun" onClick={() => show('menu')}>See the menu</button>
               </div>
             )}
@@ -169,120 +182,7 @@ export default function Customer() {
   )
 }
 
-function Menu({ menu, cart, onAdd, onChange, canOrder, taxed }) {
-  const [search, setSearch] = useState('')
-  const [vegOnly, setVegOnly] = useState(false)
-  const [picking, setPicking] = useState(null)
-  const [current, setCurrent] = useState(0)
-  const chips = useRef(null)
-  const query = search.trim().toLowerCase()
-
-  const pages = []
-  for (const s of menu) {
-    const dishes = s.dishes.filter(d => (!vegOnly || d.veg) && (!query || d.name.toLowerCase().includes(query)))
-    if (!dishes.length) continue
-    if (pages.at(-1)?.name !== s.page) pages.push({ name: s.page, sections: [] })
-    pages.at(-1).sections.push({ ...s, dishes })
-  }
-
-  // Highlight the page being read in the chip row.
-  useEffect(() => {
-    const onScroll = () => {
-      const anchors = [...document.querySelectorAll('.menu-page')]
-      const index = anchors.findLastIndex(el => el.getBoundingClientRect().top < 190)
-      setCurrent(Math.max(index, 0))
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-  useEffect(() => {
-    const row = chips.current
-    const chip = row?.children[current]
-    if (chip) row.scrollTo({ left: chip.offsetLeft - 16, behavior: 'smooth' })
-  }, [current])
-
-  const jump = index => document.querySelectorAll('.menu-page')[index]?.scrollIntoView({ behavior: 'smooth' })
-
-  const inCart = dishId => cart.filter(l => l.dishId === dishId).reduce((sum, l) => sum + l.qty, 0)
-
-  return (
-    <main className="menu">
-      <div className="tools">
-        <div className="search-row">
-          <input type="search" placeholder="Search momo, coffee, vada pav…" aria-label="Search dishes" value={search}
-            onChange={e => setSearch(e.target.value)} />
-          <button className={`veg-toggle ${vegOnly ? 'on' : ''}`} aria-pressed={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
-            <VegMark veg /> Veg
-          </button>
-        </div>
-        <div className="chips" ref={chips}>
-          {pages.map((p, i) => (
-            <button key={p.name} className={i === current ? 'on' : ''} onClick={() => jump(i)}>{p.name}</button>
-          ))}
-        </div>
-      </div>
-
-      {pages.length === 0 && <div className="empty"><p className="hand">no dish by that name</p></div>}
-      {pages.map(page => (
-        <div key={page.name} className="menu-page paper">
-          <p className="hand">{PAGE_ART[page.name]?.[0]}</p>
-          <h2>{page.name}</h2>
-          {/* Hidden while filtering, so results come first and Veg only shows no meat. */}
-          {!query && !vegOnly && PAGE_ART[page.name] && <PagePhotos caption={PAGE_ART[page.name][1]} photos={PAGE_ART[page.name][2]} />}
-          {page.sections.map(s => (
-            <section key={s.id}>
-              <h3 className="label">{s.name}</h3>
-              {s.note && <p className="section-note">{s.note}</p>}
-              <ul>
-                {s.dishes.map(d => {
-                  const qty = inCart(d.id)
-                  const plain = s.addons.length === 0
-                  const orderable = canOrder && d.inStock && d.pricePaise !== null
-                  return (
-                    <li key={d.id} className={`dish ${d.inStock ? '' : 'out'}`}>
-                      <VegMark veg={d.veg} />
-                      <div className="dish-info">
-                        <span className="dish-name">{d.name}</span>
-                        {(d.hot || d.isNew || d.flag) && (
-                          <span className="flags">
-                            {d.hot && <span className="flag hot">🔥 Hot</span>}
-                            {d.isNew && <span className="flag new">New</span>}
-                            {d.flag && <span className={`flag ${d.flag.toLowerCase().replaceAll(' ', '-')}`}>{d.flag}</span>}
-                          </span>
-                        )}
-                        {d.description && <span className="dish-desc">{d.description}</span>}
-                        <span className="dish-price">{d.pricePaise === null ? 'Ask at counter' : rupees(d.pricePaise)}</span>
-                      </div>
-                      {!d.inStock && <span className="soldout">Out of stock</span>}
-                      {orderable && plain && qty > 0 && (
-                        <div className="stepper">
-                          <button aria-label={`One less ${d.name}`} onClick={() => onChange(`${d.id}:`, -1)}>−</button>
-                          <span aria-live="polite">{qty}</span>
-                          <button aria-label={`One more ${d.name}`} onClick={() => onChange(`${d.id}:`, 1)}>+</button>
-                        </div>
-                      )}
-                      {orderable && !(plain && qty > 0) && (
-                        <button className="add" aria-label={`Add ${d.name}`}
-                          onClick={() => plain ? onAdd(d.id) : setPicking({ dish: d, addons: s.addons })}>
-                          Add{!plain && qty > 0 && <span className="count">{qty}</span>}
-                        </button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
-      ))}
-      {taxed && <p className="fine">Prices are before taxes.</p>}
-      {picking && <AddonPicker {...picking} onClose={() => setPicking(null)} onAdd={ids => { onAdd(picking.dish.id, ids); setPicking(null) }} />}
-    </main>
-  )
-}
-
-function Cart({ lines, billing, onChange, onPlace }) {
-  const [open, setOpen] = useState(false)
+function Cart({ lines, billing, onChange, onPlace, open, setOpen, error, ordering }) {
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   const subtotal = lines.reduce((sum, l) => sum + l.unit * l.qty, 0)
@@ -292,44 +192,48 @@ function Cart({ lines, billing, onChange, onPlace }) {
 
   return (
     <>
-      <button className="cart-bar" onClick={() => setOpen(true)}>
+      {count > 0 && <button className="cart-bar" onClick={() => setOpen(true)}>
         <span><b>{count}</b> item{count === 1 ? '' : 's'} · {rupees(price.totalPaise)}</span>
-        <span>View order →</span>
-      </button>
+        <span>View cart →</span>
+      </button>}
       {open && (
         <Sheet label="Your order" onClose={() => setOpen(false)}>
-          <p className="hand">almost there</p>
-          <h3>Your order</h3>
-          {lines.map(l => (
-            <div key={l.key} className="line">
-              <div>
-                <span className="dish-name">{l.dish?.name || 'Removed dish'}</span>
-                {l.addons.length > 0 && <small>{l.addons.map(a => a.name).join(', ')}</small>}
-                {!l.ok && <small className="bad">No longer available. Please remove it.</small>}
-              </div>
-              <div className="stepper">
-                <button aria-label="One less" onClick={() => onChange(l.key, -1)}>−</button>
-                <span>{l.qty}</span>
-                <button aria-label="One more" onClick={() => onChange(l.key, 1)}>+</button>
-              </div>
-              <span className="money">{rupees(l.unit * l.qty)}</span>
-            </div>
-          ))}
-          <textarea maxLength={200} placeholder="Note for the kitchen (less sugar, extra spicy…)" aria-label="Note for the kitchen"
-            value={note} onChange={e => setNote(e.target.value)} />
-          <dl className="bill">
-            <div><dt>Subtotal</dt><dd>{rupees(subtotal)}</dd></div>
-            {price.charges.map(ch => <div key={ch.id || ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
-            {price.taxPaise > 0 && <div><dt>{billing.taxName} ({+billing.taxPercent.toFixed(2)}%)</dt><dd>{rupees(price.taxPaise)}</dd></div>}
-            <div className="grand"><dt>Total</dt><dd>{rupees(price.totalPaise)}</dd></div>
-          </dl>
-          <div className="sheet-actions">
-            <button className="btn" onClick={() => setOpen(false)}>Add more</button>
-            <button className="btn sun" disabled={blocked || sending}
-              onClick={async () => { setSending(true); await onPlace(note); setSending(false) }}>
-              {sending ? 'Placing…' : 'Place order'}
-            </button>
+          <div className="sheet-title">
+            <h3>Your cart</h3>
+            <button className="icon-btn" aria-label="Close cart" onClick={() => setOpen(false)}><X size={22} /></button>
           </div>
+          {!count ? <div className="empty"><ShoppingBag size={34} /><h3>Your cart is empty</h3>
+            <button className="btn sun" onClick={() => setOpen(false)}>Browse menu</button>
+          </div> : <>
+            {!ordering.open && <p className="alert">{ordering.message}</p>}
+            {lines.map(l => (
+              <div key={l.key} className="line">
+                <div>
+                  <span className="dish-name">{l.dish?.name || 'Removed dish'}</span>
+                  {l.addons.length > 0 && <small>{l.addons.map(a => a.name).join(', ')}</small>}
+                  {!l.ok && <small className="bad">No longer available. Please remove it.</small>}
+                </div>
+                <Quantity name={l.dish?.name || 'item'} qty={l.qty} onChange={delta => onChange(l.key, delta)} />
+                <span className="money">{rupees(l.unit * l.qty)}</span>
+              </div>
+            ))}
+            <textarea maxLength={200} placeholder="Note for the kitchen (less sugar, extra spicy…)" aria-label="Note for the kitchen"
+              value={note} onChange={e => setNote(e.target.value)} />
+            <dl className="bill">
+              <div><dt>Subtotal</dt><dd>{rupees(subtotal)}</dd></div>
+              {price.charges.map(ch => <div key={ch.id || ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
+              {price.taxPaise > 0 && <div><dt>{billing.taxName} ({+billing.taxPercent.toFixed(2)}%)</dt><dd>{rupees(price.taxPaise)}</dd></div>}
+              <div className="grand"><dt>Total</dt><dd>{rupees(price.totalPaise)}</dd></div>
+            </dl>
+            {error && <p className="alert" role="alert">{error}</p>}
+            <div className="sheet-actions">
+              <button className="btn" onClick={() => setOpen(false)}>Add more</button>
+              <button className="btn sun" disabled={blocked || sending || !ordering.open}
+                onClick={async () => { setSending(true); await onPlace(note); setSending(false) }}>
+                {sending ? 'Placing…' : 'Place order'}
+              </button>
+            </div>
+          </>}
         </Sheet>
       )}
     </>
@@ -337,12 +241,12 @@ function Cart({ lines, billing, onChange, onPlace }) {
 }
 
 const HEADLINE = {
-  awaiting_payment: ['Pay to start cooking', 'one step left'],
-  cooking: ['Your food is being made', 'payment confirmed'],
-  ready: ['Ready! Collect it at the counter', 'come and get it'],
-  collected: ['Collected. Enjoy!', 'see you again'],
+  awaiting_payment: ['Waiting for payment', ''],
+  cooking: ['Your order is in the kitchen', 'Payment received'],
+  ready: ['Ready for pickup', 'Show your token at the counter'],
+  collected: ['Order collected', ''],
   cancelled: ['This order was cancelled', ''],
-  expired: ['This order expired', 'already paid? show it at the counter'],
+  expired: ['This order expired', 'Already paid? Show this token at the counter.'],
 }
 const STEPS = ['Pay', 'Cooking', 'Ready']
 const STEP_OF = { awaiting_payment: 0, cooking: 1, ready: 2, collected: 3 }
@@ -445,12 +349,12 @@ function Payment({ order }) {
         </>}
       </>}
       <button className={`btn ${link ? '' : 'sun'}`} aria-pressed={chosen === 'counter'} onClick={() => choose('counter')}>
-        Pay at counter
+        {chosen === 'counter' ? 'Paying at counter' : `Pay ${rupees(order.totalPaise)} at counter`}
       </button>
       <p className="verify" role="status">
         {chosen === 'counter'
-          ? 'Go to the counter, show your token and pay there.'
-          : 'After paying, show your payment and token to the person managing orders.'}
+          ? 'Show this token to the cashier to pay.'
+          : link ? 'After paying, show your token to the cashier.' : 'Take your token to the counter to pay.'}
       </p>
     </div>
   )

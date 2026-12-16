@@ -1070,6 +1070,10 @@ describe('newest first, delivered list and the 24 hour window', () => {
     await pay(till, a); await pay(till, b)
     const cooking = (await chef('/api/staff/orders')).data.filter(o => o.status === 'cooking').map(o => o.id)
     assert.ok(cooking.indexOf(b) < cooking.indexOf(a))
+    // A tie on the payment clock should still put the newer ticket first.
+    db.prepare('UPDATE orders SET paid_at = (SELECT paid_at FROM orders WHERE id = ?) WHERE id = ?').run(b, a)
+    const tied = (await chef('/api/staff/orders')).data.filter(o => o.status === 'cooking').map(o => o.id)
+    assert.ok(tied.indexOf(b) < tied.indexOf(a))
   })
 
   test('orders older than 24 hours disappear from every staff screen but stay in the database', async () => {
