@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
-import { Brand, Confirm, VegMark, useNow } from './ui.jsx'
+import { Banknote, BadgeIndianRupee, ChartColumn, ChefHat, CircleCheck, CirclePlus, Clock, CreditCard, Ellipsis, Eye, EyeOff,
+  HandPlatter, LogOut, QrCode, ReceiptText, ShieldCheck, Smartphone, UserRound, UsersRound, Utensils, X } from 'lucide-react'
+import { Spark } from './MenuArt.jsx'
+import { Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
 import { BillingSettings, Bills, ReceiptSheet } from './Billing.jsx'
 import SalesDashboard from './SalesDashboard.jsx'
 import Counter, { QrSheet } from './Counter.jsx'
@@ -19,6 +22,7 @@ export default function Staff() {
 function Login({ onLogin }) {
   const [error, setError] = useState('')
   const [needCode, setNeedCode] = useState(false)
+  const [visible, setVisible] = useState(false)
   const [forgot, setForgot] = useState(false)
   const [notice, setNotice] = useState('')
   async function submit(event) {
@@ -38,18 +42,28 @@ function Login({ onLogin }) {
   }
   return (
     <div className="login-page">
-      <form className="login paper" onSubmit={submit}>
-        <img className="logo big" src="/img/logo.jpg" alt="Chai Sutta Chronicles" width="84" height="84" />
-        <p className="hand">behind the counter</p>
-        <h1>Staff login</h1>
-        <label>Username <input name="username" autoComplete="username" required /></label>
-        <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
-        {needCode && <label>6-digit code <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required /></label>}
-        {notice && <p className="notice" role="status">{notice}</p>}
-        {error && <p className="alert" role="alert">{error}</p>}
-        <button className="btn sun">Log in</button>
-        <button type="button" className="link" onClick={() => setForgot(true)}>Forgot your password?</button>
-      </form>
+      <div className="sign-in paper">
+        <div className="cafe-photo">
+          <img src="/img/space-counter.jpg" alt="The counter at Chai Sutta Chronicles" />
+          <span>Garia, Kolkata <Spark /></span>
+        </div>
+        <form className="login" onSubmit={submit}>
+          <Brand />
+          <h1>Staff login</h1>
+          <label>Username <input name="username" autoComplete="username" autoCapitalize="none" required /></label>
+          <div className="password">
+            <label>Password <input name="password" type={visible ? 'text' : 'password'} autoComplete="current-password" required /></label>
+            <button type="button" className="icon-btn" aria-label={visible ? 'Hide password' : 'Show password'} onClick={() => setVisible(!visible)}>
+              {visible ? <EyeOff size={20} /> : <Eye size={20} />}
+            </button>
+          </div>
+          {needCode && <label>6-digit code <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required /></label>}
+          {notice && <p className="notice" role="status">{notice}</p>}
+          {error && <p className="alert" role="alert">{error}</p>}
+          <button className="btn sun">Log in</button>
+          <button type="button" className="link" onClick={() => setForgot(true)}>Forgot your password?</button>
+        </form>
+      </div>
     </div>
   )
 }
@@ -184,6 +198,56 @@ function RecoveryCodes() {
   )
 }
 
+const screens = {
+  'New order': CirclePlus, Payments: CreditCard, Kitchen: ChefHat, Ready: HandPlatter,
+  Delivered: CircleCheck, Bills: ReceiptText, Menu: Utensils, Dashboard: ChartColumn,
+  Billing: BadgeIndianRupee, Hours: Clock, QR: QrCode, Users: UsersRound, Account: UserRound,
+}
+const navigation = {
+  Orders: ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'],
+  Manage: ['Menu', 'Dashboard', 'Billing', 'Hours', 'QR', 'Users', 'Account'],
+}
+const labels = { Dashboard: 'Sales', QR: 'Menu QR', Menu: 'Edit menu', Billing: 'Billing settings' }
+
+function StaffNav({ tabs, tab, counts, onSelect, onLogout }) {
+  const [more, setMore] = useState(false)
+  const primary = navigation.Orders.slice(0, 4).filter(t => tabs.includes(t))
+  const button = t => {
+    const Icon = screens[t]
+    return (
+      <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setMore(false); onSelect(t) }}>
+        <Icon size={20} />
+        {labels[t] || t}
+        {counts[t] > 0 && <span className="count">{counts[t]}</span>}
+      </button>
+    )
+  }
+  const links = <>
+    {Object.entries(navigation).map(([group, entries]) => (
+      <div className="nav-group" key={group}>
+        <h2>{group}</h2>
+        {entries.filter(t => tabs.includes(t)).map(button)}
+      </div>
+    ))}
+    <button className="logout" onClick={onLogout}><LogOut size={18} />Log out</button>
+  </>
+  return <>
+    <nav className="staff-nav" aria-label="Staff screens"><Brand />{links}</nav>
+    <nav className="mobile-nav" aria-label="Staff screens">
+      {primary.map(button)}
+      <button aria-current={!primary.includes(tab) ? 'page' : undefined} onClick={() => setMore(true)}>
+        <Ellipsis size={20} />More
+      </button>
+    </nav>
+    {more && <Sheet label="Staff screens" onClose={() => setMore(false)}>
+      <div className="sheet-title"><Brand />
+        <button className="icon-btn" aria-label="Close navigation" onClick={() => setMore(false)}><X /></button>
+      </div>
+      <nav className="all-links">{links}</nav>
+    </Sheet>}
+  </>
+}
+
 function Dashboard({ me, onLogout }) {
   // The server enforces these; the screen only shows what each role can use.
   const manager = me.role === 'owner' || me.role === 'manager'
@@ -193,7 +257,9 @@ function Dashboard({ me, onLogout }) {
     : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'] : ['Kitchen', 'Delivered']
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
-  const tabName = tab => (cashier && tab === 'Kitchen' ? 'In kitchen' : tab)
+  // Keep unfinished orders when the cashier briefly checks another screen.
+  const [cart, setCart] = useState([])
+  const [note, setNote] = useState('')
   const [tab, setTab] = useState(tabs[0])
   const [orders, setOrders] = useState([])
   const [error, setError] = useState('')
@@ -267,49 +333,62 @@ function Dashboard({ me, onLogout }) {
 
   const paymentActions = (order, { qr = true } = {}) => <>
     {qr && order.upi && <button className="btn" onClick={() => setQrOrder(order)}>Show payment QR</button>}
-    <button className="btn sun wide" onClick={() => enable(order, 'upi')}>Paid by UPI</button>
-    <div className="split">
-      <button className="btn" onClick={() => enable(order, 'cash')}>Cash</button>
-      <button className="btn" onClick={() => enable(order, 'card')}>Card</button>
+    <strong>How did the customer pay?</strong>
+    <div className="payment-options">
+      <button className="btn" onClick={() => enable(order, 'cash')}><Banknote size={22} />Cash</button>
+      <button className="btn" onClick={() => enable(order, 'card')}><CreditCard size={22} />Card</button>
+      <button className="btn" onClick={() => enable(order, 'upi')}><Smartphone size={22} />UPI</button>
     </div>
     {order.status === 'awaiting_payment' && <button className="link" onClick={() => cancel(order)}>Cancel order</button>}
   </>
 
+  function select(next) {
+    setTab(next)
+    setError('')
+    window.scrollTo(0, 0)
+  }
+
   return (
     <div className="staff" onClick={unlockSound}>
-      <header className="topbar">
-        <Brand sub={ROLES[me.role]} />
-        <nav className="seg" aria-label="Screens">
-          {tabs.map(t => (
-            <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
-              {tabName(t)}{counts[t] > 0 && <span className="count">{counts[t]}</span>}
-            </button>
-          ))}
-        </nav>
-        <button className="link logout" onClick={() => api('/staff/logout', { method: 'POST' }).finally(onLogout)}>
-          Log out {me.username}
-        </button>
-      </header>
-      {error && <p className="alert" role="alert">{error}</p>}
-
+      <StaffNav tabs={tabs} tab={tab} counts={counts} onSelect={select}
+        onLogout={() => api('/staff/logout', { method: 'POST' }).finally(onLogout)} />
       <main className="board">
+        <header className="board-title">
+          <h1>{labels[tab] || tab}<Spark /></h1>
+          <button className="identity" aria-label={`Open account for ${me.username}`} onClick={() => select('Account')}>
+            <UserRound size={18} /> <span>{me.username}</span><b>{ROLES[me.role]}</b>
+          </button>
+        </header>
+        {error && <p className="alert" role="alert">{error}</p>}
+        {canBill && Object.hasOwn(counts, tab) && (
+          <nav className="queue" aria-label="Order queues">
+            {Object.entries(counts).map(([name, count]) => {
+              const Icon = screens[name]
+              return <button key={name} className={name.toLowerCase()} aria-current={tab === name ? 'page' : undefined}
+                onClick={() => select(name)}>
+                <Icon size={26} /><span>{name === 'Payments' ? 'To pay' : name === 'Kitchen' ? 'Cooking' : 'Ready'}</span>
+                <b>{count}</b>
+              </button>
+            })}
+          </nav>
+        )}
         {tab === 'Payments' && <>
-          <p className="hint">Check the money on the soundbox or the café's UPI app. Never accept a customer's screenshot.</p>
-          <Tickets orders={by('awaiting_payment')} empty="no one waiting to pay" showMoney since="createdAt" actions={paymentActions} />
+          <p className="payment-tip"><ShieldCheck size={21} />Check UPI payments on the café’s app or soundbox. Never accept a screenshot.</p>
+          <Tickets orders={by('awaiting_payment')} empty="No payments waiting" icon={CreditCard} startOrder={() => select('New order')} showMoney since="createdAt" actions={paymentActions} />
           {by('expired').length > 0 && <>
             <h2>Recently expired</h2>
             <Tickets orders={by('expired')} showMoney since="createdAt" actions={paymentActions} />
           </>}
         </>}
-        {tab === 'New order' && <Counter orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
-        {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="nothing on the stove" since="updatedAt" lateAfter={15} actions={o => <>
+        {tab === 'New order' && <Counter draft={{ cart, setCart, note, setNote }} orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
+        {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="No orders to cook" icon={ChefHat} since="updatedAt" lateAfter={15} actions={o => <>
           {cooks
             ? <button className="btn sun wide" onClick={() => markReady(o)}>Mark ready</button>
             : <p className="waiting-note">Being cooked</p>}
           {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
           {manager && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
         </>} />}
-        {tab === 'Ready' && <Tickets orders={by('ready')} empty="nothing waiting for pickup" since="updatedAt" actions={o => <>
+        {tab === 'Ready' && <Tickets orders={by('ready')} empty="No orders waiting for pickup" icon={HandPlatter} since="updatedAt" actions={o => <>
           <button className="btn green wide" onClick={() => move(o, 'collected')}>Mark as delivered</button>
           {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
         </>} />}
@@ -445,9 +524,14 @@ function Delivered({ orders, kitchen }) {
 
 const clockTime = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false })
 
-function Tickets({ orders, empty, actions, showMoney, since, lateAfter }) {
+function Tickets({ orders, empty, icon: Icon, startOrder, actions, showMoney, since, lateAfter }) {
   const now = useNow()
-  if (!orders.length) return empty ? <div className="empty"><p className="hand">{empty}</p></div> : null
+  if (!orders.length) return empty ? (
+    <div className="empty paper">
+      <Icon size={40} /><h3>{empty}</h3>
+      {startOrder && <button className="btn sun" onClick={startOrder}><CirclePlus size={19} />New order</button>}
+    </div>
+  ) : null
   // Newest first, by the time this screen counts from.
   const list = [...orders].sort((a, b) => b[since] - a[since])
   return (
@@ -457,7 +541,7 @@ function Tickets({ orders, empty, actions, showMoney, since, lateAfter }) {
         return (
           <article key={o.id} className={`ticket paper ${o.status} ${lateAfter && minutes >= lateAfter ? 'late' : ''}`}>
             <header>
-              <span className="ticket-token">{o.token}</span>
+              <span className="ticket-token"><small>Token</small>{o.token}</span>
               <span className="ticket-meta">
                 <b>{minutes === 0 ? 'just now' : `${minutes} min`}</b>
                 <small>{o.shortId}</small>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Bell } from 'lucide-react'
 import { api } from './lib.js'
 
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -68,11 +69,11 @@ export default function Alerts({ order }) {
     return <p className="alert-note">Alerts are blocked for this site in your browser settings. Keep this page open.</p>
   }
   if (on && Notification.permission === 'granted') {
-    return <p className="alert-note on" role="status">🔔 We'll alert you when it's ready, even if you close this page.</p>
+    return <p className="alert-note on" role="status">We'll alert you when it's ready, even if you close this page.</p>
   }
   return (
     <>
-      <button className="btn alert-button" disabled={busy} onClick={turnOn}>🔔 Notify me when ready</button>
+      <button className="btn alert-button" disabled={busy} onClick={turnOn}><Bell size={18} /> Notify me when ready</button>
       {problem && <p className="alert-note" role="alert">{problem}</p>}
     </>
   )

@@ -2,7 +2,7 @@
   "name": "Chai Sutta Chronicles",
   "short_name": "Chai Sutta",
   "display": "standalone",
-  "background_color": "#0f1a12",
-  "theme_color": "#0a120c",
+  "background_color": "#fff8ea",
+  "theme_color": "#102f24",
   "icons": [{ "src": "/img/logo.jpg", "sizes": "150x150", "type": "image/jpeg" }]
 }

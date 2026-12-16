@@ -212,7 +212,7 @@ export function staffOrders(db, config, role, now = Date.now()) {
   // The kitchen gets what to cook and what it has finished, and nothing about money or payment.
   if (role === 'kitchen') {
     const rows = db.prepare(`SELECT * FROM orders WHERE status IN ('cooking','ready','collected') AND created_at > ?
-                             ORDER BY COALESCE(ready_at, delivered_at, paid_at) DESC`).all(since)
+                             ORDER BY COALESCE(ready_at, delivered_at, paid_at) DESC, created_at DESC, rowid DESC`).all(since)
     return withItems(db, rows).map(o => ({
       id: o.id, shortId: o.shortId, token: o.token, status: o.status, note: o.note,
       createdAt: o.createdAt, updatedAt: o.updatedAt,
@@ -222,11 +222,11 @@ export function staffOrders(db, config, role, now = Date.now()) {
     }))
   }
   const active = db.prepare(`SELECT * FROM orders WHERE status IN ('awaiting_payment','cooking','ready') AND created_at > ?
-                             ORDER BY COALESCE(paid_at, created_at) DESC`).all(since)
+                             ORDER BY COALESCE(paid_at, created_at) DESC, created_at DESC, rowid DESC`).all(since)
   const expired = db.prepare(`SELECT * FROM orders WHERE status = 'expired' AND created_at > ?
-                              ORDER BY created_at DESC LIMIT 20`).all(now - REVIVE_MS)
+                              ORDER BY created_at DESC, rowid DESC LIMIT 20`).all(now - REVIVE_MS)
   const delivered = db.prepare(`SELECT * FROM orders WHERE status = 'collected' AND created_at > ?
-                                ORDER BY delivered_at DESC`).all(since)
+                                ORDER BY delivered_at DESC, created_at DESC, rowid DESC`).all(since)
   // The payment QR for each unpaid order, so a cashier can show it to a customer at the counter.
   return withItems(db, [...active, ...expired, ...delivered]).map(o => ({
     ...o, upi: o.status === 'awaiting_payment' || o.status === 'expired' ? upiParams(config, o) : null,
