@@ -114,6 +114,7 @@ export function createApp({ db, config, sendPush }) {
 
   api.get('/config', (req, res) => {
     res.json({
+      demoUpi: !config.production && !config.upiId,
       upiEnabled: !!config.upiId, expiryMinutes: config.expiryMinutes,
       billing: publicBilling(getBilling(db)),
       ordering: schedule.orderingStatus(db),

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { paymentOptions } from './payment.js'
 import { priceOrder } from '../../shared/pricing.js'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Brand, Confirm, Quantity, Sheet, useNow } from './ui.jsx'
-import { ArrowLeft, MapPin, ReceiptText, ShoppingBag, X } from 'lucide-react'
+import { ArrowLeft, MapPin, QrCode, ReceiptText, ShoppingBag, X } from 'lucide-react'
 import Catalogue from './Catalogue.jsx'
 import Alerts from './Alerts.jsx'
 
@@ -25,6 +26,7 @@ export default function Customer() {
   const [orders, setOrders] = useState([])
   const [cart, setCart] = useState(loadCart)
   const [open, setOpen] = useState(false)
+  const [paymentId, setPaymentId] = useState(null)
   const [view, setView] = useState('menu')
   const [error, setError] = useState('')
   const seen = useRef(null)
@@ -100,9 +102,10 @@ export default function Customer() {
     unlockSound()
     setError('')
     try {
-      await api('/orders', { method: 'POST', body: { note, items: cart.map(({ dishId, addonIds, qty }) => ({ dishId, addonIds, qty })) } })
+      const { id } = await api('/orders', { method: 'POST', body: { note, items: cart.map(({ dishId, addonIds, qty }) => ({ dishId, addonIds, qty })) } })
       setOpen(false)
       setCart([])
+      setPaymentId(id)
       setView('orders')
       await refresh()
       window.scrollTo(0, 0)
@@ -176,7 +179,7 @@ export default function Customer() {
                 <button className="btn sun" onClick={() => show('menu')}>See the menu</button>
               </div>
             )}
-            {orders.map(o => <OrderCard key={o.id} order={o} config={config} refresh={refresh} onError={setError} />)}
+            {orders.map(o => <OrderCard key={o.id} order={o} paymentId={paymentId} setPaymentId={setPaymentId} config={config} refresh={refresh} onError={setError} />)}
           </main>}
     </div>
   )
@@ -251,7 +254,7 @@ const HEADLINE = {
 const STEPS = ['Pay', 'Cooking', 'Ready']
 const STEP_OF = { awaiting_payment: 0, cooking: 1, ready: 2, collected: 3 }
 
-function OrderCard({ order, config, refresh, onError }) {
+function OrderCard({ order, paymentId, setPaymentId, config, refresh, onError }) {
   const [ask, setAsk] = useState(null)
   const now = useNow()
   const awaiting = order.status === 'awaiting_payment'
@@ -283,7 +286,9 @@ function OrderCard({ order, config, refresh, onError }) {
         {(awaiting || order.status === 'cooking') && <Alerts order={order} />}
       </div>
 
-      {awaiting && <Payment order={order} />}
+      {awaiting && minutesLeft > 0 && <Payment order={order} demo={config.demoUpi}
+        open={paymentId === order.id} setPaymentId={setPaymentId} />}
+      {awaiting && !minutesLeft && <p className="verify">Payment window closed. Please check with the cashier.</p>}
 
       <div className="slip-body">
         <ul>
@@ -312,50 +317,79 @@ function OrderCard({ order, config, refresh, onError }) {
   )
 }
 
-const isAndroid = /android/i.test(navigator.userAgent)
-const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
-
-function Payment({ order }) {
-  const [qr, setQr] = useState('')
-  const [chosen, setChosen] = useState(order.payChoice)
-  const link = order.upi && `upi://pay?${order.upi}`
+function Payment({ order, demo, open, setPaymentId }) {
+  const [message, setMessage] = useState('')
+  const [qr, setQr] = useState(null)
+  const [atCounter, setAtCounter] = useState(order.payChoice === 'counter')
+  const button = useRef(null)
+  const amount = rupees(order.totalPaise)
+  const { payload, apps, preview } = paymentOptions(order, demo, navigator.userAgent)
+  const [google, paytm, other] = apps
 
   useEffect(() => {
-    if (link) QRCode.toDataURL(link, { width: 440, margin: 1, color: { dark: '#0f1a12' } }).then(setQr)
-  }, [link])
+    if (!open || !payload) return
+    let active = true
+    QRCode.toDataURL(payload, { width: 440, margin: 4, color: { dark: '#102f24' } })
+      .then(src => { if (active) setQr({ payload, src }) })
+      .catch(() => { if (active) setQr({ payload, src: null }) })
+    return () => { active = false }
+  }, [open, payload])
 
   function choose(choice) {
-    setChosen(choice)
-    api(`/orders/${order.id}/pay-choice`, { method: 'POST', body: { choice }, keepalive: true }).catch(() => {})
+    api(`/orders/${order.id}/pay-choice`, { method: 'POST', body: { choice }, keepalive: true })
+      .catch(() => setMessage('Please tell the cashier how you are paying.'))
   }
 
-  const googlePay = isAndroid
-    ? `intent://pay?${order.upi}#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end`
-    : `gpay://upi/pay?${order.upi}`
-  const onPhone = isAndroid || isIos
+  function close() {
+    setPaymentId(null)
+    setMessage('')
+    button.current?.closest('article')?.scrollIntoView({ block: 'start' })
+  }
+
+  function appButton(app, label, className) {
+    if (app.href) return <a className={className} href={app.href} onClick={() => {
+      choose('upi')
+      setMessage('If your app didn’t open, scan the QR with another phone.')
+    }}>{label}</a>
+    return <button className={className} onClick={() => setMessage(preview
+      ? `Demo · ${app === other ? 'Your UPI app' : app.name} would open with ${amount} payable to Chai Sutta Chronicles. No money will be sent.`
+      : 'Open this order on your phone or scan the QR with your UPI app.')}>{label}</button>
+  }
 
   return (
     <div className="payment">
-      {link && <>
-        {qr && (
-          <figure className="qr">
-            <img src={qr} alt="UPI payment QR code" width="220" height="220" />
-            <figcaption>{rupees(order.totalPaise)}{!onPhone && ' · scan with any UPI app'}</figcaption>
-          </figure>
-        )}
-        {onPhone && <>
-          <a className="btn sun" href={googlePay} onClick={() => choose('upi')}>Open Google Pay</a>
-          <a className="btn" href={link} onClick={() => choose('upi')}>Other UPI app</a>
-        </>}
-      </>}
-      <button className={`btn ${link ? '' : 'sun'}`} aria-pressed={chosen === 'counter'} onClick={() => choose('counter')}>
-        {chosen === 'counter' ? 'Paying at counter' : `Pay ${rupees(order.totalPaise)} at counter`}
-      </button>
-      <p className="verify" role="status">
-        {chosen === 'counter'
-          ? 'Show this token to the cashier to pay.'
-          : link ? 'After paying, show your token to the cashier.' : 'Take your token to the counter to pay.'}
+      {payload && <button ref={button} className="btn sun" aria-haspopup="dialog" onClick={() => setPaymentId(order.id)}>
+        <QrCode size={20} /> Show QR & pay {amount}
+      </button>}
+      <p className="verify">
+        {atCounter || !payload ? 'Show this token to the cashier to pay.'
+          : 'Already paid? Show this token and your UPI payment receipt at the counter.'}
       </p>
+      {open && payload && <Sheet label="Pay for your order" onClose={close}>
+        <div className="counter-code">
+          <button className="icon-btn" aria-label="Close payment QR" onClick={close}><X /></button>
+          <img src="/img/logo.jpg" width="44" height="44" alt="" />
+          <h3>Chai Sutta Chronicles</h3>
+          <p>Token {order.token} · Total due</p>
+          <strong>{amount}</strong>
+          {preview && <b>Demo QR · No real payment</b>}
+          {qr?.payload !== payload ? <p>Preparing QR…</p> : qr.src
+            ? <img className="scan-code" src={qr.src} width="204" height="204" alt={preview ? 'Demo QR code' : 'UPI payment QR code'} />
+            : <p role="alert">QR unavailable. Please pay the cashier directly.</p>}
+          <p className="fine">{preview ? 'Scan with your camera to preview the order.' : 'Scan with any UPI app or pay on this phone.'}</p>
+          {appButton(other, `Pay ${amount} with my UPI app`, 'btn sun wide')}
+          <div className="upi-apps">
+            {appButton(google, 'GPay', 'btn')}
+            {appButton(paytm, 'Paytm', 'btn')}
+          </div>
+          {message && <p className="upi-feedback" role="status">{message}</p>}
+          <p className="verify">After paying, show your UPI receipt and token {order.token} at the counter.</p>
+          <div className="counter-actions">
+            <button className="link" onClick={() => { choose('counter'); setAtCounter(true); close() }}>Pay cash</button>
+            <button className="btn" onClick={() => { setAtCounter(false); close() }}>Show token {order.token}</button>
+          </div>
+        </div>
+      </Sheet>}
     </div>
   )
 }

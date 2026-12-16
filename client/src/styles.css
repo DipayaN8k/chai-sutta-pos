@@ -862,3 +862,17 @@ button.switch[aria-checked='true'] .knob::after { transform: translateX(18px); }
   .counter .catalogue { margin-top: -10px; }
 }
 
+ .slip { scroll-margin-top: calc(var(--header) + 8px); }
+.counter-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.counter-code .verify, .upi-feedback { font-size: .94rem; margin-top: 10px; }
+.upi-feedback { color: var(--brick); font-weight: 650; }
+.upi-apps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.upi-apps .btn { padding: 8px 3px; font-size: .92rem; }
+.upi-apps .btn:first-child { color: #174ea6; background: #edf4ff; border-color: #b6cff3; }
+.upi-apps .btn:nth-child(2) { color: #04377c; background: #e6f8ff; border-color: #94daee; }
+.counter-code { position: relative; text-align: center; }
+.counter-code .icon-btn { position: absolute; top: 0; right: 0; }
+.counter-code > strong { display: block; font: 800 2rem/1.1 var(--display); }
+.counter-code > b { display: inline-block; padding: 5px 12px; border-radius: 24px; background: #ffedbd; color: #813712; margin-top: 10px; font-size: .88rem; }
+.counter-code .scan-code { display: block; margin: 12px auto; border: 1px solid var(--line); border-radius: 16px; max-width: 100%; height: auto; }
+.counter-code .wide { margin-top: 10px; }
