@@ -209,7 +209,7 @@ const navigation = {
 }
 const labels = { Dashboard: 'Sales', QR: 'Menu QR', Menu: 'Edit menu', Billing: 'Billing settings' }
 
-function StaffNav({ tabs, tab, counts, onSelect, onLogout }) {
+function StaffNav({ tabs, tab, counts, names, onSelect, onLogout }) {
   const [more, setMore] = useState(false)
   const primary = navigation.Orders.slice(0, 4).filter(t => tabs.includes(t))
   const button = t => {
@@ -217,7 +217,7 @@ function StaffNav({ tabs, tab, counts, onSelect, onLogout }) {
     return (
       <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setMore(false); onSelect(t) }}>
         <Icon size={20} />
-        {labels[t] || t}
+        {names[t] || t}
         {counts[t] > 0 && <span className="count">{counts[t]}</span>}
       </button>
     )
@@ -255,6 +255,8 @@ function Dashboard({ me, onLogout }) {
   const cooks = manager || me.role === 'kitchen'
   const tabs = manager ? ['Payments', 'New order', 'Kitchen', 'Ready', 'Delivered', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
     : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'] : ['Kitchen', 'Delivered']
+  // The kitchen calls the list of finished orders "Ready for Pickup"; the cashier's Delivered means handed over.
+  const names = me.role === 'kitchen' ? { ...labels, Delivered: 'Ready for Pickup' } : labels
   if (me.role === 'owner') tabs.push('Users')
   tabs.push('Account')
   // Keep unfinished orders when the cashier briefly checks another screen.
@@ -350,11 +352,11 @@ function Dashboard({ me, onLogout }) {
 
   return (
     <div className="staff" onClick={unlockSound}>
-      <StaffNav tabs={tabs} tab={tab} counts={counts} onSelect={select}
+      <StaffNav tabs={tabs} tab={tab} counts={counts} names={names} onSelect={select}
         onLogout={() => api('/staff/logout', { method: 'POST' }).finally(onLogout)} />
       <main className="board">
         <header className="board-title">
-          <h1>{labels[tab] || tab}<Spark /></h1>
+          <h1>{names[tab] || tab}<Spark /></h1>
           <button className="identity" aria-label={`Open account for ${me.username}`} onClick={() => select('Account')}>
             <UserRound size={18} /> <span>{me.username}</span><b>{ROLES[me.role]}</b>
           </button>
@@ -514,7 +516,7 @@ function Delivered({ orders, kitchen }) {
           <li key={o.id}>
             <b className="delivered-token">Token {o.token}</b>
             <span className="delivered-items">{o.items.map(i => `${i.qty}× ${i.name}`).join(', ')}</span>
-            <span className="delivered-time">Delivered at {clockTime(at(o))}</span>
+            <span className="delivered-time">{kitchen ? 'Ready for Pickup' : 'Delivered'} at {clockTime(at(o))}</span>
           </li>
         ))}
       </ul>
